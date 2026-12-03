@@ -829,7 +829,7 @@
         py = lerp(py, ty, be);
         rad = lerp(rad, p.sr * K, be);
         if (be > 0.32) sp = p.spG;
-        alpha *= 0.55 + 0.25 * be;
+        alpha *= 0.74 + 0.26 * be;
       }
       ctx.globalAlpha = Math.min(1, alpha * depth);
       ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
@@ -881,24 +881,33 @@
 
   function drawStar(t) {
     var be = easeBurst();
-    if (be > 0.92) return;
     var q = project(0, -TREE_H / 2 - 26, 0);
     if (!q) return;
-    var s = 40 * K * cam.zoom * (cam.dist / q.zc);
-    var pulse = (0.82 + 0.18 * Math.sin(t * 2.1)) * (1 - be);
+    var base = 40 * K * cam.zoom * (cam.dist / q.zc);
+    // 散开时星星飘到 "MERRY" 左上方去待着
+    var px2 = q.x, py2 = q.y;
+    var anc = starAnchorPx();
+    if (anc && be > 0.001) {
+      var se = be * be * (3 - 2 * be);
+      px2 = q.x + (anc.x - q.x) * se;
+      py2 = q.y + (anc.y - q.y) * se;
+    }
+    var s = base * (1 - 0.58 * be);
+    var pulse = 0.82 + 0.18 * Math.sin(t * 2.1);
+    pulse *= 1 - 0.18 * be;
     ctx.globalCompositeOperation = 'lighter';
 
-    var g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, s * 3.4);
+    var g = ctx.createRadialGradient(px2, py2, 0, px2, py2, s * 3.4);
     g.addColorStop(0, 'rgba(255,244,214,' + (0.95 * pulse) + ')');
     g.addColorStop(0.18, 'rgba(255,214,130,' + (0.55 * pulse) + ')');
-    g.addColorStop(0.5, 'rgba(255,170,70,0.16)');
+    g.addColorStop(0.5, 'rgba(255,170,70,' + (0.16 * pulse) + ')');
     g.addColorStop(1, 'rgba(255,150,40,0)');
     ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(q.x, q.y, s * 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(px2, py2, s * 3.4, 0, Math.PI * 2); ctx.fill();
 
     ctx.save();
-    ctx.translate(q.x, q.y);
-    ctx.rotate(Math.sin(t * 0.45) * 0.10);
+    ctx.translate(px2, py2);
+    ctx.rotate(Math.sin(t * 0.45) * 0.10 + be * t * 0.35);
     var pts = 5, R1 = s, R2 = s * 0.42;
     ctx.beginPath();
     for (var i = 0; i < pts * 2; i++) {
@@ -922,8 +931,8 @@
     for (var k = 0; k < 2; k++) {
       ctx.beginPath();
       var len = s * (k === 0 ? 3.1 : 1.6);
-      if (k === 0) { ctx.moveTo(q.x - len, q.y); ctx.lineTo(q.x + len, q.y); }
-      else { ctx.moveTo(q.x, q.y - len); ctx.lineTo(q.x, q.y + len); }
+      if (k === 0) { ctx.moveTo(px2 - len, py2); ctx.lineTo(px2 + len, py2); }
+      else { ctx.moveTo(px2, py2 - len); ctx.lineTo(px2, py2 + len); }
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -961,14 +970,15 @@
 
   /* ---------- 散开 / 凝实 ---------- */
   var burstTarget = 0, burstT = 0;
+  var BURST_MS = 1500;                       // 散开/凝实各 1.5 秒，够看清飞行过程
 
   function easeBurst() { return burstT * burstT * (3 - 2 * burstT); }
 
   // 散开后的漂浮配色：绿色为主，掺金色、暖白、红、蓝、粉
-  var SCATTER_PAL = [SP.green, SP.greenDeep, SP.green, SP.green, SP.greenDeep,
-    SP.green, SP.green, SP.greenDeep, SP.green, SP.green, SP.gold, SP.warm, SP.blue, SP.pink, SP.red];
+  var SCATTER_PAL = [SP.green, SP.green, SP.greenDeep, SP.green, SP.green,
+    SP.green, SP.greenDeep, SP.green, SP.green, SP.green, SP.gold, SP.warm, SP.blue, SP.pink, SP.red];
 
-  var TEXT_PTS = [], TEXT_RIM = [], TEXT_KEY = '';
+  var TEXT_PTS = [], TEXT_RIM = [], TEXT_KEY = '', TEXT_ANCHOR = null;
 
   // 只在散开时现身的文字粒子（给字形补密度）
   var TEXT_POOL = [];
@@ -1060,12 +1070,12 @@
       var q = project(p.x, p.y, p.z);
       var ttx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
       var tty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
-      var px = q ? lerp(q.x, ttx, be) : ttx;
-      var py = q ? lerp(q.y, tty, be) : tty;
+      var f = flyPos(p, be, q ? q.x : ttx, q ? q.y : tty, ttx, tty);
+      var px = f.x, py = f.y;
       var rad0 = q ? p.r * q.f : 6;
-      var rad = lerp(rad0, p.tr * K, be);
-      var sp = be > 0.28 ? SP.textGold : p.sp;
-      ctx.globalAlpha = Math.min(1, 0.88 + 0.12 * be) * mul;
+      var rad = lerp(rad0, p.tr * K, Math.min(1, f.t * 1.25));
+      var sp = f.t > 0.30 ? SP.textGold : p.sp;
+      ctx.globalAlpha = Math.min(1, 0.55 + 0.45 * f.t) * mul;
       ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = 1;
@@ -1077,16 +1087,17 @@
     if (be < 0.02) return;
     mul = mul === undefined ? 1 : mul;
     if (mul <= 0.01) return;
-    var fade = Math.min(1, be * 1.5) * mul;
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < TEXT_POOL.length; i++) {
       var p = TEXT_POOL[i];
       if (p.tx === undefined) continue;
-      var x = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
-      var y = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
-      var rad = p.tr * K;
-      ctx.globalAlpha = fade * (0.86 + 0.14 * Math.sin(t * 2.2 + p.tw));
-      ctx.drawImage(SP.textGold, x - rad, y - rad, rad * 2, rad * 2);
+      var tx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
+      var ty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
+      var f = flyPos(p, be, (p.fx === undefined ? 0.5 : p.fx) * W, (p.fy === undefined ? 0.5 : p.fy) * H, tx, ty);
+      if (f.t <= 0) continue;
+      var rad = p.tr * K * (0.5 + 0.5 * Math.min(1, f.t * 1.4));
+      ctx.globalAlpha = Math.min(1, f.t * 1.6) * mul * (0.86 + 0.14 * Math.sin(t * 2.2 + p.tw));
+      ctx.drawImage(SP.textGold, f.x - rad, f.y - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1096,19 +1107,17 @@
   function drawTextRim(be, t, mul) {
     if (be < 0.02) return;
     mul = mul === undefined ? 1 : mul;
-    var fade = Math.min(1, (be - 0.05) * 1.6) * mul;
-    if (fade <= 0) return;
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < RED_POOL.length; i++) {
       var p = RED_POOL[i];
       if (p.tx === undefined) continue;
       var tx = p.tx * W + Math.sin(t * 0.85 + p.sph) * 0.9;
       var ty = p.ty * H + Math.cos(t * 0.7 + p.sph) * 0.8;
-      var x = lerp(p.fx * W, tx, be);
-      var y = lerp(p.fy * H, ty, be);
-      var rad = p.tr * K;
-      ctx.globalAlpha = fade * (0.62 + 0.38 * Math.sin(t * 3.1 + p.tw));
-      ctx.drawImage(SP.redGlow, x - rad, y - rad, rad * 2, rad * 2);
+      var f = flyPos(p, be, (p.fx === undefined ? 0.5 : p.fx) * W, (p.fy === undefined ? 0.5 : p.fy) * H, tx, ty);
+      if (f.t <= 0) continue;
+      var rad = p.tr * K * (0.55 + 0.45 * Math.min(1, f.t * 1.4));
+      ctx.globalAlpha = Math.min(1, f.t * 1.5) * mul * (0.62 + 0.38 * Math.sin(t * 3.1 + p.tw));
+      ctx.drawImage(SP.redGlow, f.x - rad, f.y - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -1182,6 +1191,19 @@
     }
     TEXT_PTS = pts;
 
+    // 记下首行左上的位置，散开时树顶的星星要飘到那儿
+    var midY = 0;
+    for (var pm = 0; pm < pts.length; pm++) midY += pts[pm].y;
+    midY /= Math.max(1, pts.length);
+    var axMin = 1, ayMin = 1;
+    for (var pn = 0; pn < pts.length; pn++) {
+      var pv = pts[pn];
+      if (pv.y > midY + 0.05) continue;
+      if (pv.x < axMin) axMin = pv.x;
+      if (pv.y < ayMin) ayMin = pv.y;
+    }
+    TEXT_ANCHOR = { x: axMin, y: ayMin };
+
     // 再沿字形外沿描一圈红点：用两档描边求出字外的一圈环带，只在环里取点
     var pad = Math.max(2, fs * 0.045);
     var baseW = Math.max(1, fs * 0.03);
@@ -1220,6 +1242,31 @@
     return { cy: portrait ? 0.285 : 0.275 };
   }
 
+  // 首字母左上方（星星的落点）
+  function starAnchorPx() {
+    if (!TEXT_ANCHOR) return null;
+    var box = textBox();
+    return {
+      x: (0.07 + TEXT_ANCHOR.x * 0.86) * W - 30 * K,
+      y: ((box.cy - 0.17) + TEXT_ANCHOR.y * 0.34) * H - 12 * K
+    };
+  }
+
+  // 两段式飞行：先涌到文字区域里的落点，再并进字形
+  function flyPos(p, be, sx, sy, ttx, tty) {
+    var t1 = (be - (p.dl || 0)) / (p.du || 0.6);
+    t1 = t1 < 0 ? 0 : (t1 > 1 ? 1 : t1);
+    var e1 = t1 * t1 * (3 - 2 * t1);
+    var t2 = (t1 - 0.58) / 0.42;
+    t2 = t2 < 0 ? 0 : (t2 > 1 ? 1 : t2);
+    var e2 = t2 * t2 * (3 - 2 * t2);
+    var cx = p.cxn === undefined ? ttx : p.cxn * W;
+    var cy2 = p.cyn === undefined ? tty : p.cyn * H;
+    var ax = sx + (cx - sx) * e1;
+    var ay = sy + (cy2 - sy) * e1;
+    return { x: ax + (ttx - ax) * e2, y: ay + (tty - ay) * e2, t: t1 };
+  }
+
   function scatterTargets(renew) {
     var want = LIGHTS.length + ORBS.length + TEXT_POOL.length;
     var pts = buildTextPoints(want).slice();
@@ -1234,7 +1281,7 @@
       if (!renew && p.sx !== undefined) continue;
       p.sx = 0.02 + Math.random() * 0.96;         // 自由漂浮的屏幕比例位置
       p.sy = 0.02 + Math.random() * 0.96;
-      p.sr = 2.0 + Math.random() * 4.4;           // 散开后的粒子屏幕半径
+      p.sr = 2.3 + Math.random() * 4.8;           // 散开后的粒子屏幕半径
       p.sph = Math.random() * 6.283;
       p.spG = SCATTER_PAL[(Math.random() * SCATTER_PAL.length) | 0];
       if (p.text && ti < pts.length) {            // 彩灯 → 金色字形
@@ -1243,6 +1290,11 @@
         p.ty = (box.cy - 0.17) + pt.y * 0.34;
         p.tr = 2.7 + Math.random() * 0.5;
         p.spT = SP.textGold;
+        // 每颗灯错峰起飞，先飞到字区里的落点再并进字形
+        p.dl = Math.random() * 0.22;
+        p.du = 0.42 + Math.random() * 0.14;
+        p.cxn = 0.10 + Math.random() * 0.80;
+        p.cyn = (box.cy - 0.155) + Math.random() * 0.27;
       } else {
         p.tx = undefined;
       }
@@ -1254,6 +1306,14 @@
       pe.ty = (box.cy - 0.17) + pts[ti].y * 0.34;
       pe.tr = 2.5 + Math.random() * 0.45;
       pe.sph = Math.random() * 6.283;
+      pe.dl = Math.random() * 0.22;
+      pe.du = 0.42 + Math.random() * 0.14;
+      pe.cxn = 0.10 + Math.random() * 0.80;
+      pe.cyn = (box.cy - 0.155) + Math.random() * 0.27;
+      var nn = NEEDLES[(Math.random() * NEEDLES.length) | 0];
+      var qq = project(nn.x, nn.y, nn.z);
+      pe.fx = qq ? qq.x / W : 0.5;
+      pe.fy = qq ? qq.y / H : 0.5;
       ti++;
     }
 
@@ -1268,6 +1328,10 @@
       pr.tx = 0.07 + rim[rd].x * 0.86;
       pr.ty = (box.cy - 0.17) + rim[rd].y * 0.34;
       pr.sph = Math.random() * 6.283;
+      pr.dl = Math.random() * 0.24;
+      pr.du = 0.44 + Math.random() * 0.14;
+      pr.cxn = 0.06 + Math.random() * 0.88;
+      pr.cyn = (box.cy - 0.175) + Math.random() * 0.31;
       var n = NEEDLES[(Math.random() * NEEDLES.length) | 0];
       var qn = project(n.x, n.y, n.z);
       pr.fx = qn ? qn.x / W : 0.5;
@@ -1406,10 +1470,11 @@
       if (Math.abs(cam.vRot) < 0.00002) cam.vRot = 0;
     }
 
-    // 散开 / 凝实过渡
+    // 散开 / 凝实过渡：线性推进 + smoothstep 缓动，时长固定，飞行动画才看得清
     if (burstT !== burstTarget) {
-      burstT += (burstTarget - burstT) * Math.min(1, dt * 0.0075);
-      if (Math.abs(burstTarget - burstT) < 0.003) burstT = burstTarget;
+      var bstep = dt / BURST_MS;
+      if (burstT < burstTarget) burstT = Math.min(burstTarget, burstT + bstep);
+      else burstT = Math.max(burstTarget, burstT - bstep);
     }
 
     // 悬停判定
