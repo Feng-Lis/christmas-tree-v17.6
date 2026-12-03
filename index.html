@@ -1216,10 +1216,89 @@ const video = cam ? cam.video : null;
 function setStatus(t, s) { UI.setStatus(t, s); }
 function showErr(m) { UI.showErr(m); }
 
-// 模型（wasm + task，约 19MB）在页面加载时就开始下载，和摄像头授权并行
+// ---- 识别引擎资源：wasm 走国内 npm 镜像（GitHub 在国内太慢），失败才回退本站 ----
+const WASM_BASES = [
+  'https://registry.npmmirror.com/@mediapipe/tasks-vision/0.10.35/files/wasm',
+  './vendor/wasm'
+];
+const MODEL_URLS = [
+  './models/hand_landmarker.task',
+  'https://raw.githubusercontent.com/Feng-Lis/christmas-tree-v17.6/main/models/hand_landmarker.task'
+];
+const MODEL_BYTES = 7819105;
+const MODEL_CACHE = 'hand-model-v1';
+
+async function readCachedModel() {
+  try {
+    if (!self.caches) return null;
+    const c = await caches.open(MODEL_CACHE);
+    const hit = await c.match(MODEL_URLS[0]);
+    if (!hit) return null;
+    const b = await hit.arrayBuffer();
+    return b.byteLength > 1000000 ? new Uint8Array(b) : null;
+  } catch (e) { return null; }
+}
+
+async function writeCachedModel(bytes) {
+  try {
+    if (!self.caches) return;
+    const c = await caches.open(MODEL_CACHE);
+    await c.put(MODEL_URLS[0], new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+  } catch (e) { }
+}
+
+async function downloadModel(url) {
+  const res = await fetch(url, { cache: 'no-cache' });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const reader = res.body.getReader();
+  const total = +res.headers.get('content-length') || MODEL_BYTES;
+  const chunks = [];
+  let got = 0, nextReport = 0;
+  const t0 = performance.now();
+  for (; ;) {
+    const r = await reader.read();
+    if (r.done) break;
+    chunks.push(r.value);
+    got += r.value.length;
+    if (got >= nextReport) {
+      nextReport = got + 262144;
+      const pc = Math.min(99, Math.round(got / total * 100));
+      const slow = (performance.now() - t0) > 8000;
+      setStatus('正在下载手势模型 ' + pc + '%' + (slow ? ' · 只需一次，之后秒开' : ''), 'wait');
+    }
+  }
+  if (got < 1000000) throw new Error('模型文件不完整');
+  const out = new Uint8Array(got);
+  let off = 0;
+  for (const ch of chunks) { out.set(ch, off); off += ch.length; }
+  return out;
+}
+
+async function grabModel() {
+  const hit = await readCachedModel();
+  if (hit) { setStatus('手势模型已就绪', 'wait'); return hit; }
+  let lastErr = null;
+  for (const u of MODEL_URLS) {
+    try {
+      const bytes = await downloadModel(u);
+      writeCachedModel(bytes);
+      return bytes;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('模型下载失败');
+}
+
+// 模型在页面加载时就开始下载，和摄像头授权并行
 const modelPromise = (async () => {
   const mod = await import('./vendor/vision_bundle.mjs');
-  const vision = await mod.FilesetResolver.forVisionTasks('./vendor/wasm');
+  setStatus('正在加载识别引擎…', 'wait');
+  let vision = null;
+  for (const b of WASM_BASES) {
+    try { vision = await mod.FilesetResolver.forVisionTasks(b); break; } catch (e) { vision = null; }
+  }
+  if (!vision) throw new Error('识别引擎加载失败');
+  const buf = await grabModel();
+  setStatus('正在初始化识别…', 'wait');
   const base = {
     runningMode: 'VIDEO',
     numHands: 1,
@@ -1229,11 +1308,11 @@ const modelPromise = (async () => {
   };
   try {
     return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
-      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'GPU' }
+      baseOptions: { modelAssetBuffer: buf, delegate: 'GPU' }
     }, base));
   } catch (e) {
     return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
-      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'CPU' }
+      baseOptions: { modelAssetBuffer: buf, delegate: 'CPU' }
     }, base));
   }
 })();
