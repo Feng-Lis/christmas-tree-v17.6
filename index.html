@@ -40,6 +40,7 @@
     font-size:12px;letter-spacing:.16em;color:rgba(206,220,240,.62);
     animation:breathe 4.5s ease-in-out infinite;
   }
+  body.reading .hint{opacity:0;animation:none}
 
   /* 摄像头预览 */
   .cam-panel{
@@ -555,7 +556,7 @@
     // 暗场
     if (t > 0.01) {
       ctx.save();
-      ctx.fillStyle = 'rgba(3,6,14,' + (0.66 * t) + ')';
+      ctx.fillStyle = 'rgba(3,6,14,' + (0.56 * t) + ')';
       ctx.fillRect(0, 0, W, H);
       ctx.restore();
     }
@@ -604,7 +605,7 @@
       ctx.fillStyle = 'rgba(60,50,40,0.75)';
       ctx.font = '600 ' + Math.round(12 + 5 * t) + 'px ui-sans-serif,system-ui,sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('No.' + card.label + '  ·  松开手指收起', W / 2, ry + h + pad + 8 * t + 8);
+      ctx.fillText('No.' + card.label + '  ·  松开手指或点击收起', W / 2, ry + h + pad + 8 * t + 8);
       ctx.textAlign = 'start';
       ctx.globalAlpha = 1;
     }
@@ -780,6 +781,7 @@
   var aim = { x: 0, y: 0, active: false, pinch: 0 };
   var hoverId = -1;
   var openId = -1;
+  var openSource = null;
   var closeTimer = 0;
   var readingState = false;
 
@@ -802,12 +804,13 @@
     return best;
   }
 
-  function openCard(i) {
+  function openCard(i, src) {
     if (i < 0 || i >= CARDS.length) return false;
     if (openId === i && CARDS[i].target === 1) return true;
     for (var k = 0; k < CARDS.length; k++) CARDS[k].target = 0;
     CARDS[i].target = 1;
     openId = i;
+    openSource = src || 'mouse';
     cam.auto = false;
     clearTimeout(closeTimer);
     return true;
@@ -818,6 +821,7 @@
     var doClose = function () {
       for (var k = 0; k < CARDS.length; k++) CARDS[k].target = 0;
       openId = -1;
+      openSource = null;
       cam.auto = true;
     };
     if (delay && delay > 0) closeTimer = setTimeout(doClose, delay);
@@ -834,12 +838,16 @@
       if (closed) {
         if (openId >= 0) return true;
         var id = pickCard(aim.x, aim.y);
-        if (id >= 0) { openCard(id); return true; }
+        if (id >= 0) { openCard(id, 'pinch'); return true; }
         return false;
       } else {
-        if (openId >= 0) closeCard(0);
+        if (openSource === 'pinch') closeCard(0);
         return false;
       }
+    },
+    // 手离开画面时，只收起由捏合打开的照片
+    autoClose: function () {
+      if (openSource === 'pinch') closeCard(0);
     },
     close: function () { closeCard(0); },
     open: function (i) { return openCard(i); },
@@ -1026,6 +1034,7 @@ let lastDetect = 0;
 let smoothX = 0, smoothY = 0, hasAim = false;
 let pinchClosed = false;
 let pinchRatio = 1;
+let noHandCount = 0;
 
 function setStatus(text, state) {
   if (!camText) return;
@@ -1117,12 +1126,14 @@ function handleResult(res) {
   if (!res || !res.landmarks || !res.landmarks.length) {
     lastLandmarks = null;
     hasAim = false;
+    noHandCount++;
     window.SceneAPI.setAim(0, 0, false);
-    if (!pinchClosed) window.SceneAPI.setPinch(1, false);
     pinchClosed = false;
+    if (noHandCount === 3) window.SceneAPI.autoClose();
     setStatus('未检测到手 · 请把手放进画面', 'wait');
     return;
   }
+  noHandCount = 0;
   const lm = res.landmarks[0];
   lastLandmarks = lm;
 
