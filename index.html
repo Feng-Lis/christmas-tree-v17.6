@@ -327,7 +327,7 @@
     for (var i = 0; i < 6; i++) {
       var u = US[i];
       var a = 0.30 + i * (Math.PI * 2 / 6) + (i % 2) * 0.12;
-      var d = 54 + 30 * u;                 // 铃铛直径（世界单位）
+      var d = 62 + 38 * u;                 // 铃铛直径（世界单位）
       var rSurf = radiusAt(u);
       var rr = Math.max(rSurf - d * 0.46, rSurf * 0.45);  // 球心沉进枝叶，只露出大半个球面
       CARDS.push({
@@ -428,6 +428,17 @@
   }
 
   /* ---------- 铃铛挂饰（照片嵌在树里） ---------- */
+  // 等比铺满裁剪；biasY 越小越偏向画面顶部（人像脸部更居中）
+  function drawCover(img, dx, dy, dw, dh, biasY) {
+    var iw = img.naturalWidth, ih = img.naturalHeight;
+    if (!iw || !ih) return;
+    var s = Math.max(dw / iw, dh / ih);
+    var sw = dw / s, sh = dh / s;
+    var sx = (iw - sw) / 2;
+    var sy = (ih - sh) * (biasY === undefined ? 0.5 : biasY);
+    try { ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); } catch (e) { }
+  }
+
   function baubleGeom(card) {
     var p = cardCorners(card);
     if (!p) return null;
@@ -481,13 +492,8 @@
     ctx.save();
     ctx.beginPath(); ctx.ellipse(0, 0, rx * ir, ry * ir, 0, 0, Math.PI * 2); ctx.clip();
     if (card.img && card.ready) {
-      var iw = card.img.naturalWidth, ih = card.img.naturalHeight;
       var bw = rx * 2 * ir, bh = ry * 2 * ir;
-      var s = Math.max(bw / iw, bh / ih);
-      var sw = bw / s, sh = bh / s;
-      try {
-        ctx.drawImage(card.img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, -bw / 2, -bh / 2, bw, bh);
-      } catch (e) { }
+      drawCover(card.img, -bw / 2, -bh / 2, bw, bh, 0.36);
     } else {
       var pg = ctx.createLinearGradient(-rx, -ry, rx, ry);
       pg.addColorStop(0, '#2b3542');
@@ -509,10 +515,10 @@
     ctx.fillStyle = hg;
     ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
 
-    var vg = ctx.createRadialGradient(-rx * 0.22, -ry * 0.26, Math.min(rx, ry) * 0.18, 0, 0, Math.max(rx, ry));
+    var vg = ctx.createRadialGradient(-rx * 0.22, -ry * 0.26, Math.min(rx, ry) * 0.30, 0, 0, Math.max(rx, ry));
     vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(0.62, 'rgba(4,8,14,0.14)');
-    vg.addColorStop(1, 'rgba(2,5,10,0.62)');
+    vg.addColorStop(0.68, 'rgba(4,8,14,0.10)');
+    vg.addColorStop(1, 'rgba(2,5,10,0.42)');
     ctx.fillStyle = vg;
     ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
     ctx.restore();
@@ -612,14 +618,8 @@
     roundRect(rx + inset, ry + inset, w - inset * 2, h - inset * 2 - capH, Math.max(1, rad - inset * 0.6));
     ctx.clip();
     if (card.img && card.ready) {
-      var iw = card.img.naturalWidth, ih = card.img.naturalHeight;
       var bw = w - inset * 2, bh = h - inset * 2 - capH;
-      var s = Math.max(bw / iw, bh / ih);
-      var sw = bw / s, sh = bh / s;
-      try {
-        ctx.drawImage(card.img, (iw - sw) / 2, (ih - sh) / 2, sw, sh,
-          rx + inset, ry + inset, bw, bh);
-      } catch (e) { }
+      drawCover(card.img, rx + inset, ry + inset, bw, bh, 0.42);
     } else {
       var g2 = ctx.createLinearGradient(rx, ry, rx + w, ry + h);
       g2.addColorStop(0, '#2b3542');
@@ -724,11 +724,12 @@
     // 铃铛混进同一套深度排序：更靠前的枝叶会盖住球边，形成"嵌在树里"的层次
     for (var c = 0; c < CARDS.length; c++) {
       if (CARDS[c].open > 0.02) continue;
-      list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z });
+      // 深度用到球的前表面（不是球心），只让真正更靠前的枝叶盖住球边
+      list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z, bias: CARDS[c].w * 0.78 });
     }
     list.sort(function (a, b) {
-      var za = (a.x * Math.sin(cam.rot) + a.z * Math.cos(cam.rot));
-      var zb = (b.x * Math.sin(cam.rot) + b.z * Math.cos(cam.rot));
+      var za = (a.x * Math.sin(cam.rot) + a.z * Math.cos(cam.rot)) + (a.bias || 0);
+      var zb = (b.x * Math.sin(cam.rot) + b.z * Math.cos(cam.rot)) + (b.bias || 0);
       return zb - za;
     });
     ctx.globalCompositeOperation = 'source-over';
