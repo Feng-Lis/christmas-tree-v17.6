@@ -1313,7 +1313,7 @@ function progressReporter(total) {
       nextReport = got + 262144;
       const pc = Math.min(99, Math.round(got / total * 100));
       const slow = (performance.now() - t0) > 8000;
-      setStatus('正在下载手势模型 ' + pc + '%' + (slow ? ' · 只需一次，之后秒开' : ''), 'wait');
+      setStatus('正在下载手势模型 ' + pc + '%' + (slow ? '（7.6MB，仅首次，之后秒开）' : ''), 'wait');
     }
   };
 }
