@@ -256,6 +256,59 @@
     redGlow: makeTextSprite(255, 62, 48)
   };
 
+  /* ---------- 批量点渲染 ----------
+     之前每颗粒子一次 drawImage + 一次 globalAlpha 改值，散开时一帧上万次调用，
+     是掉帧的主因。这里把同色同亮度的点攒进一条路径，一帧只 fill 二十来次。 */
+  var TAU = Math.PI * 2;
+  var PAL_RGB = [
+    [34, 148, 96],    // 0 深绿
+    [62, 194, 122],   // 1 绿
+    [104, 234, 158],  // 2 亮绿
+    [176, 255, 206],  // 3 薄荷
+    [255, 206, 112],  // 4 金
+    [255, 84, 66],    // 5 红
+    [214, 236, 255],  // 6 冷白
+    [255, 238, 168]   // 7 亮金（文字用）
+  ];
+  var PB_A = [0.30, 0.52, 0.76, 1.0, 0.09];   // 最后一档专门用来铺极淡的柔光
+  var PAL = [], PB_PTS = [], PB_N = [];
+  (function () {
+    for (var i = 0; i < PAL_RGB.length; i++) {
+      for (var j = 0; j < PB_A.length; j++) {
+        PAL.push('rgba(' + PAL_RGB[i][0] + ',' + PAL_RGB[i][1] + ',' + PAL_RGB[i][2] + ',' + PB_A[j] + ')');
+        PB_PTS.push([]); PB_N.push(0);
+      }
+    }
+  })();
+  function pbAdd(ci, bucket, x, y, r) {
+    var g = ci * PB_A.length + (bucket < 0 ? 0 : (bucket > 4 ? 4 : bucket | 0));
+    var n = PB_N[g]++;
+    var arr = PB_PTS[g], o = n * 3;
+    arr[o] = x; arr[o + 1] = y; arr[o + 2] = r;
+  }
+  function pbB(a) { return a > 0.85 ? 3 : (a > 0.6 ? 2 : (a > 0.38 ? 1 : 0)); }
+  function pbFlush(mul) {
+    var m = mul === undefined ? 1 : mul;
+    var any = false;
+    for (var g = 0; g < PAL.length; g++) {
+      var n = PB_N[g];
+      if (!n) continue;
+      if (!any) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = m; any = true; }
+      var arr = PB_PTS[g], i, o, x, y, r;
+      ctx.fillStyle = PAL[g];
+      ctx.beginPath();
+      for (i = 0; i < n; i++) {
+        o = i * 3; x = arr[o]; y = arr[o + 1]; r = arr[o + 2];
+        if (r < 0.45) r = 0.45;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, TAU);
+      }
+      ctx.fill();
+      PB_N[g] = 0;
+    }
+    if (any) ctx.restore();
+  }
+
   /* ---------- 树几何 ---------- */
   var TREE_H = 620, TREE_R = 208;
   function radiusAt(u) {
@@ -264,6 +317,8 @@
     return base * layer;
   }
 
+  // 散开后的颜色：以绿为主，掺一点金/红/白，悬浮时才有层次
+  var BURST_MIX = [0, 1, 1, 2, 2, 3, 1, 2, 4, 6, 1, 2, 5, 0, 2];
   var NEEDLES = [];
   (function buildNeedles() {
     var N = 5000;
@@ -275,12 +330,14 @@
       NEEDLES.push({
         x: Math.cos(a) * r, y: -TREE_H / 2 + u * TREE_H + (Math.random() - 0.5) * 10, z: Math.sin(a) * r,
         r: 3.6 + Math.random() * 3.0, a: 0.44 + Math.random() * 0.30,
-        sp: SP.greenDeep, tw: Math.random() * 6.283, ts: 0.6 + Math.random() * 1.4
+        sp: SP.greenDeep, ci: 0, bi: BURST_MIX[(Math.random() * BURST_MIX.length) | 0],
+        tw: Math.random() * 6.283, ts: 0.6 + Math.random() * 1.4
       });
       if (r > rMax * 0.9 && Math.random() < 0.34) {
         NEEDLES.push({
           x: Math.cos(a) * r * 1.02, y: -TREE_H / 2 + u * TREE_H + (Math.random() - 0.5) * 8, z: Math.sin(a) * r * 1.02,
-          r: 3.3 + Math.random() * 2.6, a: 0.62, sp: SP.green, tw: Math.random() * 6.283, ts: 1 + Math.random()
+          r: 3.3 + Math.random() * 2.6, a: 0.62, sp: SP.green, ci: 1, bi: BURST_MIX[(Math.random() * BURST_MIX.length) | 0],
+          tw: Math.random() * 6.283, ts: 1 + Math.random()
         });
       }
     }
@@ -828,15 +885,21 @@
         px = lerp(px, tx, be);
         py = lerp(py, ty, be);
         rad = lerp(rad, p.sr * K, be);
-        if (be > 0.32) sp = p.spG;
-        alpha *= 0.74 + 0.26 * be;
+        alpha *= (0.74 + 0.26 * be) * depth;
+        // 散开态走批量填充，一次 fill 画几百颗
+        pbAdd(p.bi, pbB(alpha), px, py, rad);
+        return;
       }
       ctx.globalAlpha = Math.min(1, alpha * depth);
       ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
     }
 
-    if (be < 0.25) {
-      // 树形态才需要前后遮挡关系；散开后粒子满屏飞，排序纯属浪费
+    if (be > 0.001) {
+      // 散开态：additive 叠加与顺序无关，不需要深度排序，直接批量画
+      for (i = 0; i < NEEDLES.length; i++) drawPart(NEEDLES[i]);
+      pbFlush(1);
+    } else {
+      // 树形态才需要前后遮挡关系
       var list = NEEDLES.concat(LIGHTS, ORBS);
       // 铃铛混进同一套深度排序：更靠前的枝叶会盖住球边，形成"嵌在树里"的层次
       for (var c = 0; c < CARDS.length; c++) {
@@ -854,14 +917,11 @@
         if (p.bauble) { drawBauble(p.bauble, 1); continue; }
         drawPart(p);
       }
-    } else {
-      for (i = 0; i < NEEDLES.length; i++) drawPart(NEEDLES[i]);
-      for (i = 0; i < LIGHTS.length; i++) drawPart(LIGHTS[i]);
-      for (i = 0; i < ORBS.length; i++) drawPart(ORBS[i]);
     }
     ctx.globalAlpha = 1;
 
     // 稳定散开态用预渲染图（省掉三千多次逐颗绘制），过渡时逐颗飞
+    if (be > 0.03 && !TEXT_CACHE) ensureTextCache(900);   // 提前分批烘好，避免切换时长卡顿
     var imgT = Math.max(0, Math.min(1, (be - 0.86) / 0.12));
     if (imgT < 1) {
       drawTextLights(t, be, 1 - imgT);
@@ -871,7 +931,7 @@
     if (imgT > 0) drawTextImage(t, imgT);
 
     // 散开时铃铛浮在粒子场上方，六张均匀分布、随时可捏
-    if (be >= 0.28) {
+    if (be > 0.001) {
       for (var b2 = 0; b2 < CARDS.length; b2++) {
         if (CARDS[b2].open > 0.02) continue;
         drawBauble(CARDS[b2], 1);
@@ -970,7 +1030,7 @@
 
   /* ---------- 散开 / 凝实 ---------- */
   var burstTarget = 0, burstT = 0;
-  var BURST_MS = 1500;                       // 散开/凝实各 1.5 秒，够看清飞行过程
+  var BURST_MS = 2600;                       // 散开/凝实各 2.6 秒，够看清飞行过程
 
   function easeBurst() { return burstT * burstT * (3 - 2 * burstT); }
 
@@ -983,25 +1043,24 @@
   // 只在散开时现身的文字粒子（给字形补密度）
   var TEXT_POOL = [];
   (function buildTextPool() {
-    for (var i = 0; i < 9000; i++) {
-      TEXT_POOL.push({ tr: 4.0 + Math.random() * 0.7, ta: 0.88 + Math.random() * 0.12, sph: Math.random() * 6.283, spT: SP.textGold, tw: Math.random() * 6.283 });
+    for (var i = 0; i < 6000; i++) {
+      TEXT_POOL.push({ tr: 4.5 + Math.random() * 0.7, ta: 0.88 + Math.random() * 0.12, sph: Math.random() * 6.283, spT: SP.textGold, tw: Math.random() * 6.283 });
     }
   })();
 
   // 包裹每个字母的红色粒子
   var RED_POOL = [];
   (function buildRedPool() {
-    for (var i = 0; i < 5400; i++) {
-      RED_POOL.push({ tr: 2.0 + Math.random() * 0.4, sph: Math.random() * 6.283, tw: Math.random() * 6.283 });
+    for (var i = 0; i < 3900; i++) {
+      RED_POOL.push({ tr: 2.2 + Math.random() * 0.45, sph: Math.random() * 6.283, tw: Math.random() * 6.283 });
     }
   })();
 
   // 稳定散开态把整幅字预渲染成一张图，避免每帧画三千多个精灵
-  var TEXT_CACHE = null, TEXT_CACHE_KEY = '';
-  function ensureTextCache() {
-    var key = Math.round(W) + 'x' + Math.round(H) + 'x' + DPR;
-    if (TEXT_CACHE && TEXT_CACHE_KEY === key) return TEXT_CACHE;
-    // 只渲染文字包围盒，别整屏叠加
+  var TEXT_CACHE = null, TEXT_CACHE_KEY = '', TEXT_BUILD = null;
+
+  // 预渲染分成小批做，避免一次性画两万颗造成的掉帧长卡顿
+  function textCacheBegin(key) {
     var minX = 1, minY = 1, maxX = 0, maxY = 0, any = false;
     function ext(list) {
       for (var j = 0; j < list.length; j++) {
@@ -1020,37 +1079,57 @@
     minX = Math.max(0, minX - 0.01); minY = Math.max(0, minY - 0.01);
     maxX = Math.min(1, maxX + 0.01); maxY = Math.min(1, maxY + 0.01);
     var ox = minX * W, oy = minY * H;
-    var cw = Math.max(1, Math.round((maxX - minX) * W * DPR));
-    var ch = Math.max(1, Math.round((maxY - minY) * H * DPR));
     var c = document.createElement('canvas');
-    c.width = cw; c.height = ch;
+    c.width = Math.max(1, Math.round((maxX - minX) * W * DPR));
+    c.height = Math.max(1, Math.round((maxY - minY) * H * DPR));
     var cg = c.getContext('2d');
     cg.setTransform(DPR, 0, 0, DPR, 0, 0);
     cg.globalCompositeOperation = 'lighter';
-    function paint(list, sprite, scale, alphaMul) {
-      for (var j = 0; j < list.length; j++) {
-        var it = list[j];
+    // 先铺大号柔光再画实心点；additive 可交换，分批画不影响结果
+    return {
+      key: key, c: c, cg: cg, ox: ox, oy: oy,
+      w: maxX * W - ox, h: maxY * H - oy,
+      ops: [{ l: TEXT_POOL, s: SP.textGold, sc: 2.8, al: 0.028 },
+            { l: TEXT_LIGHTS, s: SP.textGold, sc: 2.8, al: 0.028 },
+            { l: RED_POOL, s: SP.redGlow, sc: 2.3, al: 0.045 },
+            { l: TEXT_POOL, s: SP.textGold, sc: 1, al: 1 },
+            { l: TEXT_LIGHTS, s: SP.textGold, sc: 1, al: 1 },
+            { l: RED_POOL, s: SP.redGlow, sc: 1, al: 1 }],
+      oi: 0, pi: 0
+    };
+  }
+
+  function ensureTextCache(budget) {
+    var key = Math.round(W) + 'x' + Math.round(H) + 'x' + DPR;
+    if (TEXT_CACHE && TEXT_CACHE_KEY === key) return TEXT_CACHE;
+    if (!TEXT_BUILD || TEXT_BUILD.key !== key) TEXT_BUILD = textCacheBegin(key);
+    var b = TEXT_BUILD, done = 0;
+    while (b.oi < b.ops.length) {
+      var op = b.ops[b.oi];
+      while (b.pi < op.l.length && done < budget) {
+        var it = op.l[b.pi++];
+        done++;
         if (it.tx === undefined) continue;
-        var rad = it.tr * K * (scale || 1);
-        cg.globalAlpha = (it.ta === undefined ? 1 : it.ta) * (alphaMul === undefined ? 1 : alphaMul);
-        cg.drawImage(sprite, it.tx * W - ox - rad, it.ty * H - oy - rad, rad * 2, rad * 2);
+        var rad = it.tr * K * op.sc;
+        b.cg.globalAlpha = (it.ta === undefined ? 1 : it.ta) * op.al;
+        b.cg.drawImage(op.s, it.tx * W - b.ox - rad, it.ty * H - b.oy - rad, rad * 2, rad * 2);
       }
-      cg.globalAlpha = 1;
+      b.cg.globalAlpha = 1;
+      if (b.pi >= op.l.length) { b.oi++; b.pi = 0; }
+      else break;
     }
-    // 先铺一层大号柔光，字才有"发光"的体感
-    paint(TEXT_POOL, SP.textGold, 2.8, 0.028);
-    paint(TEXT_LIGHTS, SP.textGold, 2.8, 0.028);
-    paint(RED_POOL, SP.redGlow, 2.3, 0.045);
-    paint(TEXT_POOL, SP.textGold);
-    paint(TEXT_LIGHTS, SP.textGold);
-    paint(RED_POOL, SP.redGlow);
-    TEXT_CACHE = { c: c, x: ox, y: oy, w: maxX * W - ox, h: maxY * H - oy };
-    TEXT_CACHE_KEY = key;
-    return TEXT_CACHE;
+    if (b.oi >= b.ops.length) {
+      TEXT_CACHE = { c: b.c, x: b.ox, y: b.oy, w: b.w, h: b.h };
+      TEXT_CACHE_KEY = key;
+      TEXT_BUILD = null;
+      return TEXT_CACHE;
+    }
+    return null;
   }
 
   function drawTextImage(t, k) {
-    var tc = ensureTextCache();
+    var tc = ensureTextCache(900);
+    if (!tc) return;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = k * (0.94 + 0.06 * Math.sin(t * 1.7));
@@ -1063,23 +1142,25 @@
     if (be < 0.001) return;
     mul = mul === undefined ? 1 : mul;
     if (mul <= 0.01) return;
-    ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < TEXT_LIGHTS.length; i++) {
       var p = TEXT_LIGHTS[i];
       if (p.tx === undefined) continue;
       var q = project(p.x, p.y, p.z);
-      var ttx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
-      var tty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
-      var f = flyPos(p, be, q ? q.x : ttx, q ? q.y : tty, ttx, tty);
+      var f = flyPos(p, be, q ? q.x : p.tx * W, q ? q.y : p.ty * H, p.tx * W, p.ty * H);
       var px = f.x, py = f.y;
+      // 只有到位之后才加悬浮抖动，飞行途中省掉两次三角函数
+      var wb = f.t > 0.85 ? (f.t - 0.85) * 6.667 : 0;
+      if (wb > 0) {
+        px += Math.sin(t * 0.9 + p.sph) * 0.9 * wb;
+        py += Math.cos(t * 0.74 + p.sph) * 0.8 * wb;
+      }
       var rad0 = q ? p.r * q.f : 6;
       var rad = lerp(rad0, p.tr * K, Math.min(1, f.t * 1.25));
-      var sp = f.t > 0.30 ? SP.textGold : p.sp;
-      ctx.globalAlpha = Math.min(1, 0.55 + 0.45 * f.t) * mul;
-      ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
+      var al = Math.min(1, 0.55 + 0.45 * f.t);
+      pbAdd(7, pbB(al), px, py, rad);
+      pbAdd(4, 4, px, py, rad * 2.4);       // 外面罩一层极淡的金色光晕
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    pbFlush(mul);
   }
 
   // 金色字（additive 发光）
@@ -1087,40 +1168,43 @@
     if (be < 0.02) return;
     mul = mul === undefined ? 1 : mul;
     if (mul <= 0.01) return;
-    ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < TEXT_POOL.length; i++) {
       var p = TEXT_POOL[i];
       if (p.tx === undefined) continue;
-      var tx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
-      var ty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
+      var tx = p.tx * W, ty = p.ty * H;
       var f = flyPos(p, be, (p.fx === undefined ? 0.5 : p.fx) * W, (p.fy === undefined ? 0.5 : p.fy) * H, tx, ty);
       if (f.t <= 0) continue;
-      var rad = p.tr * K * (0.5 + 0.5 * Math.min(1, f.t * 1.4));
-      ctx.globalAlpha = Math.min(1, f.t * 1.6) * mul * (0.86 + 0.14 * Math.sin(t * 2.2 + p.tw));
-      ctx.drawImage(SP.textGold, f.x - rad, f.y - rad, rad * 2, rad * 2);
+      var wb = f.t > 0.85 ? (f.t - 0.85) * 6.667 : 0;
+      var jx = 0, jy = 0;
+      if (wb > 0) { jx = Math.sin(t * 0.9 + p.sph) * 0.9 * wb; jy = Math.cos(t * 0.74 + p.sph) * 0.8 * wb; }
+      var rad = p.tr * K * (0.5 + 0.5 * f.t2);
+      var al = (0.18 + 0.82 * f.t2) * (0.86 + 0.14 * Math.sin(t * 2.2 + p.tw));
+      pbAdd(7, pbB(al), f.x + jx, f.y + jy, rad);
+      if (p.gl && f.t2 > 0.2) pbAdd(4, 4, f.x + jx, f.y + jy, rad * 3.0);   // 隔一颗铺一层极淡大光晕，填掉点阵缝隙
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    pbFlush(mul);
   }
 
   // 红色的字母描边粒子
   function drawTextRim(be, t, mul) {
     if (be < 0.02) return;
     mul = mul === undefined ? 1 : mul;
-    ctx.globalCompositeOperation = 'lighter';
+    if (mul <= 0.01) return;
     for (var i = 0; i < RED_POOL.length; i++) {
       var p = RED_POOL[i];
       if (p.tx === undefined) continue;
-      var tx = p.tx * W + Math.sin(t * 0.85 + p.sph) * 0.9;
-      var ty = p.ty * H + Math.cos(t * 0.7 + p.sph) * 0.8;
+      var tx = p.tx * W, ty = p.ty * H;
       var f = flyPos(p, be, (p.fx === undefined ? 0.5 : p.fx) * W, (p.fy === undefined ? 0.5 : p.fy) * H, tx, ty);
       if (f.t <= 0) continue;
-      var rad = p.tr * K * (0.55 + 0.45 * Math.min(1, f.t * 1.4));
-      ctx.globalAlpha = Math.min(1, f.t * 1.5) * mul * (0.62 + 0.38 * Math.sin(t * 3.1 + p.tw));
-      ctx.drawImage(SP.redGlow, f.x - rad, f.y - rad, rad * 2, rad * 2);
+      var wb = f.t > 0.85 ? (f.t - 0.85) * 6.667 : 0;
+      var jx = 0, jy = 0;
+      if (wb > 0) { jx = Math.sin(t * 0.85 + p.sph) * 0.9 * wb; jy = Math.cos(t * 0.7 + p.sph) * 0.8 * wb; }
+      var rad = p.tr * K * (0.45 + 0.55 * f.t2);
+      var al = (0.2 + 0.8 * f.t2) * (0.7 + 0.3 * Math.sin(t * 3.1 + p.tw));
+      pbAdd(5, pbB(al), f.x + jx, f.y + jy, rad);
+      if (p.gl && f.t2 > 0.25) pbAdd(5, 4, f.x + jx, f.y + jy, rad * 2.8);
     }
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
+    pbFlush(mul);
   }
 
   // 把 "MERRY CHRISTMAS" 采样成 target 个均匀铺满字形的屏幕坐标点
@@ -1253,6 +1337,7 @@
   }
 
   // 两段式飞行：先涌到文字区域里的落点，再并进字形
+  var FP = { x: 0, y: 0, t: 0, t2: 0 };      // 复用对象，省掉每帧上万次分配
   function flyPos(p, be, sx, sy, ttx, tty) {
     var t1 = (be - (p.dl || 0)) / (p.du || 0.6);
     t1 = t1 < 0 ? 0 : (t1 > 1 ? 1 : t1);
@@ -1264,7 +1349,11 @@
     var cy2 = p.cyn === undefined ? tty : p.cyn * H;
     var ax = sx + (cx - sx) * e1;
     var ay = sy + (cy2 - sy) * e1;
-    return { x: ax + (ttx - ax) * e2, y: ay + (tty - ay) * e2, t: t1 };
+    FP.x = ax + (ttx - ax) * e2;
+    FP.y = ay + (tty - ay) * e2;
+    FP.t = t1;
+    FP.t2 = t2;
+    return FP;
   }
 
   function scatterTargets(renew) {
@@ -1304,12 +1393,13 @@
       var pe = TEXT_POOL[k];
       pe.tx = 0.07 + pts[ti].x * 0.86;
       pe.ty = (box.cy - 0.17) + pts[ti].y * 0.34;
-      pe.tr = 2.5 + Math.random() * 0.45;
+      pe.tr = 2.9 + Math.random() * 0.5;
       pe.sph = Math.random() * 6.283;
       pe.dl = Math.random() * 0.22;
       pe.du = 0.42 + Math.random() * 0.14;
       pe.cxn = 0.10 + Math.random() * 0.80;
       pe.cyn = (box.cy - 0.155) + Math.random() * 0.27;
+      pe.gl = (k % 2 === 1);      // 隔一颗加柔光，省一半绘制量
       var nn = NEEDLES[(Math.random() * NEEDLES.length) | 0];
       var qq = project(nn.x, nn.y, nn.z);
       pe.fx = qq ? qq.x / W : 0.5;
@@ -1332,6 +1422,7 @@
       pr.du = 0.44 + Math.random() * 0.14;
       pr.cxn = 0.06 + Math.random() * 0.88;
       pr.cyn = (box.cy - 0.175) + Math.random() * 0.31;
+      pr.gl = (rd % 3 === 0);
       var n = NEEDLES[(Math.random() * NEEDLES.length) | 0];
       var qn = project(n.x, n.y, n.z);
       pr.fx = qn ? qn.x / W : 0.5;
@@ -1584,6 +1675,11 @@
 
   resize();
   requestAnimationFrame(frame);
+
+  // 空闲时先把"字+红边"的采样点算好：那一步要读几次整幅像素，放到散开瞬间做会掉一帧
+  setTimeout(function () {
+    try { buildTextPoints(LIGHTS.length + ORBS.length + TEXT_POOL.length); } catch (e) { }
+  }, 900);
 
   // 供手势模块更新按钮状态
   window.__gateHide = function () {
