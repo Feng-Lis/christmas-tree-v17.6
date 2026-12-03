@@ -140,17 +140,17 @@
   <div class="cam-status"><i class="dot" id="camDot"></i><span id="camText">等待开启摄像头</span></div>
 </div>
 
-<div class="hint">捏合拖动转树 · 张开手掌散开 · 散开时捏铃铛看照片 · 握拳收回</div>
+<div class="hint">捏合开照片 · 张开手掌散开（彩灯聚成金字） · 握拳收回 · 鼠标拖动转树</div>
 
 <div class="gate" id="gate">
   <div class="gate-card">
     <h2>用手势和这棵树互动</h2>
-    <div class="lead">六张照片做成小铃铛，嵌在枝叶里随树旋转。把手放到摄像头前：捏合可以打开照片、也能像鼠标一样拖动整棵树；张开手掌，整棵树散成满屏粒子，彩灯会聚成 MERRY CHRISTMAS，六张铃铛飘在屏上、捏哪张都能放大；握拳再把它们收拢回来。</div>
+    <div class="lead">六张照片做成小铃铛，嵌在枝叶里随树旋转。把手放到摄像头前：捏合可以打开照片；张开手掌，整棵树散成满屏粒子，彩灯会聚成金黄色发光的 MERRY CHRISTMAS、每个字母外圈裹着一层红点，六张铃铛飘在屏上、捏哪张都能放大；握拳再把它们收拢回来。</div>
     <div class="steps">
       <div class="step"><b>01 指向 · 捏合</b><span>对准铃铛捏合，照片展开</span></div>
-      <div class="step"><b>02 捏合拖动</b><span>捏住空处左右晃，整棵树跟着转</span></div>
-      <div class="step"><b>03 张开手掌</b><span>树散成满屏粒子，彩灯聚成字样</span></div>
-      <div class="step"><b>04 握拳 / 再捏</b><span>握拳凝回圣诞树；散开时捏铃铛照样看照片</span></div>
+      <div class="step"><b>02 张开手掌</b><span>树散成满屏粒子，彩灯聚成金字</span></div>
+      <div class="step"><b>03 散开时捏铃铛</b><span>六张照片浮在屏上，捏哪张都能放大</span></div>
+      <div class="step"><b>04 握拳</b><span>握拳，粒子重新凝聚成圣诞树</span></div>
     </div>
     <div class="btns">
       <button class="primary" id="btnCam">开启摄像头手势</button>
@@ -207,6 +207,42 @@
     x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); x.fill();
     return c;
   }
+  // 实心核心 + 柔和外晕：密集排列时能连成笔画，不会糊成一团
+  // 文字用的精灵：核心要够硬够亮，不然密密麻麻也像碎金屑
+  function makeTextSprite(r, g, b) {
+    var S = 96;
+    var c = document.createElement('canvas');
+    c.width = c.height = S;
+    var x = c.getContext('2d');
+    var grd = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grd.addColorStop(0, 'rgba(255,238,180,1)');
+    grd.addColorStop(0.42, 'rgba(' + r + ',' + g + ',' + b + ',1)');
+    grd.addColorStop(0.62, 'rgba(' + r + ',' + g + ',' + b + ',0.95)');
+    grd.addColorStop(0.76, 'rgba(' + r + ',' + g + ',' + b + ',0.45)');
+    grd.addColorStop(0.90, 'rgba(' + r + ',' + g + ',' + b + ',0.10)');
+    grd.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grd;
+    x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); x.fill();
+    return c;
+  }
+
+  function makeGlowSprite(r, g, b) {
+    var S = 96;
+    var c = document.createElement('canvas');
+    c.width = c.height = S;
+    var x = c.getContext('2d');
+    var grd = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grd.addColorStop(0, 'rgba(255,246,214,1)');
+    grd.addColorStop(0.30, 'rgba(255,226,150,0.98)');
+    grd.addColorStop(0.40, 'rgba(' + r + ',' + g + ',' + b + ',0.96)');
+    grd.addColorStop(0.52, 'rgba(' + r + ',' + g + ',' + b + ',0.62)');
+    grd.addColorStop(0.66, 'rgba(' + r + ',' + g + ',' + b + ',0.22)');
+    grd.addColorStop(0.84, 'rgba(' + r + ',' + g + ',' + b + ',0.05)');
+    grd.addColorStop(1, 'rgba(' + r + ',' + g + ',' + b + ',0)');
+    x.fillStyle = grd;
+    x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); x.fill();
+    return c;
+  }
   var SP = {
     greenDeep: makeSprite(28, 132, 84),
     green: makeSprite(58, 190, 118),
@@ -215,7 +251,9 @@
     red: makeSprite(255, 92, 92),
     blue: makeSprite(120, 190, 255),
     pink: makeSprite(255, 150, 205),
-    snow: makeSprite(214, 236, 255, 1)
+    snow: makeSprite(214, 236, 255, 1),
+    textGold: makeTextSprite(255, 198, 92),
+    redGlow: makeTextSprite(255, 62, 48)
   };
 
   /* ---------- 树几何 ---------- */
@@ -288,6 +326,9 @@
       });
     }
   })();
+
+  // 会飞向文字的彩灯粒子（灯串 + 大彩球）
+  var TEXT_LIGHTS = LIGHTS.concat(ORBS);
 
   var SNOW = [];
   (function buildSnow() {
@@ -763,24 +804,14 @@
 
   function drawTree(t) {
     var be = easeBurst();
-    var list = NEEDLES.concat(LIGHTS, ORBS);
-    // 铃铛混进同一套深度排序：更靠前的枝叶会盖住球边，形成"嵌在树里"的层次
-    for (var c = 0; c < CARDS.length; c++) {
-      if (CARDS[c].open > 0.02 || be >= 0.28) continue;
-      // 深度用到球的前表面（不是球心），只让真正更靠前的枝叶盖住球边
-      list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z, bias: CARDS[c].w * 0.78 });
-    }
-    list.sort(function (a, b) {
-      var za = (a.x * Math.sin(cam.rot) + a.z * Math.cos(cam.rot)) + (a.bias || 0);
-      var zb = (b.x * Math.sin(cam.rot) + b.z * Math.cos(cam.rot)) + (b.bias || 0);
-      return zb - za;
-    });
+    var sr = Math.sin(cam.rot), cr = Math.cos(cam.rot);
+    var i, p;
     ctx.globalCompositeOperation = 'source-over';
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i];
-      if (p.bauble) { drawBauble(p.bauble, 1); continue; }
+
+    function drawPart(p) {
+      if (p.tx !== undefined && be > 0.001) return;   // 会飞向文字的彩灯，单独走发光通道
       var q = project(p.x, p.y, p.z);
-      if (!q) continue;
+      if (!q) return;
       var depth = Math.max(0.45, Math.min(1.35, cam.dist / q.zc));
       var tw = 1, alpha = p.a;
       if (p.ts) {
@@ -788,35 +819,56 @@
         alpha *= (0.55 + 0.65 * tw);
       }
       var rad = p.r * q.f;
-      if (rad < 0.5 || rad > 160) continue;
+      if (rad < 0.5 || rad > 160) return;
       var sp = p.sp, px = q.x, py = q.y;
       if (be > 0.001) {
-        if (p.tx !== undefined) {
-          // 彩灯汇聚成 "MERRY CHRISTMAS"：只留一点点呼吸，保持字形
-          var ttx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 3.2;
-          var tty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 2.8;
-          px = lerp(px, ttx, be);
-          py = lerp(py, tty, be);
-          rad = lerp(rad, p.tr * K, be);
-          if (be > 0.22) sp = p.spT;
-          alpha = lerp(alpha, 1, be);
-        } else {
-          // 其余枝叶飘成满屏粒子（以绿色为主，掺一点彩灯色）
-          var tx = p.sx * W + Math.sin(t * 0.5 + p.sph) * 18;
-          var ty = p.sy * H + Math.cos(t * 0.42 + p.sph) * 15;
-          px = lerp(px, tx, be);
-          py = lerp(py, ty, be);
-          rad = lerp(rad, p.sr * K, be);
-          if (be > 0.32) sp = p.spG;
-          alpha *= 0.55 + 0.25 * be;
-        }
+        // 其余枝叶飘成满屏粒子（以绿色为主，掺一点彩灯色）
+        var tx = p.sx * W + Math.sin(t * 0.5 + p.sph) * 18;
+        var ty = p.sy * H + Math.cos(t * 0.42 + p.sph) * 15;
+        px = lerp(px, tx, be);
+        py = lerp(py, ty, be);
+        rad = lerp(rad, p.sr * K, be);
+        if (be > 0.32) sp = p.spG;
+        alpha *= 0.55 + 0.25 * be;
       }
       ctx.globalAlpha = Math.min(1, alpha * depth);
       ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
     }
+
+    if (be < 0.25) {
+      // 树形态才需要前后遮挡关系；散开后粒子满屏飞，排序纯属浪费
+      var list = NEEDLES.concat(LIGHTS, ORBS);
+      // 铃铛混进同一套深度排序：更靠前的枝叶会盖住球边，形成"嵌在树里"的层次
+      for (var c = 0; c < CARDS.length; c++) {
+        if (CARDS[c].open > 0.02) continue;
+        // 深度用到球的前表面（不是球心），只让真正更靠前的枝叶盖住球边
+        list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z, bias: CARDS[c].w * 0.78 });
+      }
+      list.sort(function (a, b) {
+        var za = (a.x * sr + a.z * cr) + (a.bias || 0);
+        var zb = (b.x * sr + b.z * cr) + (b.bias || 0);
+        return zb - za;
+      });
+      for (i = 0; i < list.length; i++) {
+        p = list[i];
+        if (p.bauble) { drawBauble(p.bauble, 1); continue; }
+        drawPart(p);
+      }
+    } else {
+      for (i = 0; i < NEEDLES.length; i++) drawPart(NEEDLES[i]);
+      for (i = 0; i < LIGHTS.length; i++) drawPart(LIGHTS[i]);
+      for (i = 0; i < ORBS.length; i++) drawPart(ORBS[i]);
+    }
     ctx.globalAlpha = 1;
 
-    drawTextPool(be, t);
+    // 稳定散开态用预渲染图（省掉三千多次逐颗绘制），过渡时逐颗飞
+    var imgT = Math.max(0, Math.min(1, (be - 0.86) / 0.12));
+    if (imgT < 1) {
+      drawTextLights(t, be, 1 - imgT);
+      drawTextPool(be, t, 1 - imgT);
+      drawTextRim(be, t, 1 - imgT);
+    }
+    if (imgT > 0) drawTextImage(t, imgT);
 
     // 散开时铃铛浮在粒子场上方，六张均匀分布、随时可捏
     if (be >= 0.28) {
@@ -915,30 +967,148 @@
   // 散开后的漂浮配色：绿色为主，掺金色、暖白、红、蓝、粉
   var SCATTER_PAL = [SP.green, SP.greenDeep, SP.green, SP.green, SP.greenDeep,
     SP.green, SP.green, SP.greenDeep, SP.green, SP.green, SP.gold, SP.warm, SP.blue, SP.pink, SP.red];
-  var TEXT_PAL = [SP.gold, SP.warm, SP.gold, SP.warm, SP.gold, SP.red, SP.blue, SP.pink];
 
-  var TEXT_PTS = [], TEXT_KEY = '';
+  var TEXT_PTS = [], TEXT_RIM = [], TEXT_KEY = '';
 
   // 只在散开时现身的文字粒子（给字形补密度）
   var TEXT_POOL = [];
   (function buildTextPool() {
-    for (var i = 0; i < 1500; i++) {
-      TEXT_POOL.push({ tr: 2.9, sph: Math.random() * 6.283, spT: SP.warm, tw: Math.random() * 6.283 });
+    for (var i = 0; i < 9000; i++) {
+      TEXT_POOL.push({ tr: 4.0 + Math.random() * 0.7, ta: 0.88 + Math.random() * 0.12, sph: Math.random() * 6.283, spT: SP.textGold, tw: Math.random() * 6.283 });
     }
   })();
 
-  function drawTextPool(be, t) {
+  // 包裹每个字母的红色粒子
+  var RED_POOL = [];
+  (function buildRedPool() {
+    for (var i = 0; i < 5400; i++) {
+      RED_POOL.push({ tr: 2.0 + Math.random() * 0.4, sph: Math.random() * 6.283, tw: Math.random() * 6.283 });
+    }
+  })();
+
+  // 稳定散开态把整幅字预渲染成一张图，避免每帧画三千多个精灵
+  var TEXT_CACHE = null, TEXT_CACHE_KEY = '';
+  function ensureTextCache() {
+    var key = Math.round(W) + 'x' + Math.round(H) + 'x' + DPR;
+    if (TEXT_CACHE && TEXT_CACHE_KEY === key) return TEXT_CACHE;
+    // 只渲染文字包围盒，别整屏叠加
+    var minX = 1, minY = 1, maxX = 0, maxY = 0, any = false;
+    function ext(list) {
+      for (var j = 0; j < list.length; j++) {
+        var it = list[j];
+        if (it.tx === undefined) continue;
+        var rad = it.tr * K;
+        if (it.tx * W - rad < minX * W) minX = (it.tx * W - rad) / W;
+        if (it.ty * H - rad < minY * H) minY = (it.ty * H - rad) / H;
+        if (it.tx * W + rad > maxX * W) maxX = (it.tx * W + rad) / W;
+        if (it.ty * H + rad > maxY * H) maxY = (it.ty * H + rad) / H;
+        any = true;
+      }
+    }
+    ext(TEXT_POOL); ext(TEXT_LIGHTS); ext(RED_POOL);
+    if (!any) { minX = 0; minY = 0; maxX = 1; maxY = 1; }
+    minX = Math.max(0, minX - 0.01); minY = Math.max(0, minY - 0.01);
+    maxX = Math.min(1, maxX + 0.01); maxY = Math.min(1, maxY + 0.01);
+    var ox = minX * W, oy = minY * H;
+    var cw = Math.max(1, Math.round((maxX - minX) * W * DPR));
+    var ch = Math.max(1, Math.round((maxY - minY) * H * DPR));
+    var c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    var cg = c.getContext('2d');
+    cg.setTransform(DPR, 0, 0, DPR, 0, 0);
+    cg.globalCompositeOperation = 'lighter';
+    function paint(list, sprite, scale, alphaMul) {
+      for (var j = 0; j < list.length; j++) {
+        var it = list[j];
+        if (it.tx === undefined) continue;
+        var rad = it.tr * K * (scale || 1);
+        cg.globalAlpha = (it.ta === undefined ? 1 : it.ta) * (alphaMul === undefined ? 1 : alphaMul);
+        cg.drawImage(sprite, it.tx * W - ox - rad, it.ty * H - oy - rad, rad * 2, rad * 2);
+      }
+      cg.globalAlpha = 1;
+    }
+    // 先铺一层大号柔光，字才有"发光"的体感
+    paint(TEXT_POOL, SP.textGold, 2.8, 0.028);
+    paint(TEXT_LIGHTS, SP.textGold, 2.8, 0.028);
+    paint(RED_POOL, SP.redGlow, 2.3, 0.045);
+    paint(TEXT_POOL, SP.textGold);
+    paint(TEXT_LIGHTS, SP.textGold);
+    paint(RED_POOL, SP.redGlow);
+    TEXT_CACHE = { c: c, x: ox, y: oy, w: maxX * W - ox, h: maxY * H - oy };
+    TEXT_CACHE_KEY = key;
+    return TEXT_CACHE;
+  }
+
+  function drawTextImage(t, k) {
+    var tc = ensureTextCache();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = k * (0.94 + 0.06 * Math.sin(t * 1.7));
+    ctx.drawImage(tc.c, tc.x, tc.y, tc.w, tc.h);
+    ctx.restore();
+  }
+
+  // 原来挂在树上的彩灯：散开时飞到文字点，统一变成金黄色并发光
+  function drawTextLights(t, be, mul) {
+    if (be < 0.001) return;
+    mul = mul === undefined ? 1 : mul;
+    if (mul <= 0.01) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < TEXT_LIGHTS.length; i++) {
+      var p = TEXT_LIGHTS[i];
+      if (p.tx === undefined) continue;
+      var q = project(p.x, p.y, p.z);
+      var ttx = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
+      var tty = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
+      var px = q ? lerp(q.x, ttx, be) : ttx;
+      var py = q ? lerp(q.y, tty, be) : tty;
+      var rad0 = q ? p.r * q.f : 6;
+      var rad = lerp(rad0, p.tr * K, be);
+      var sp = be > 0.28 ? SP.textGold : p.sp;
+      ctx.globalAlpha = Math.min(1, 0.88 + 0.12 * be) * mul;
+      ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 金色字（additive 发光）
+  function drawTextPool(be, t, mul) {
     if (be < 0.02) return;
-    var fade = Math.min(1, be * 1.5);
+    mul = mul === undefined ? 1 : mul;
+    if (mul <= 0.01) return;
+    var fade = Math.min(1, be * 1.5) * mul;
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < TEXT_POOL.length; i++) {
       var p = TEXT_POOL[i];
       if (p.tx === undefined) continue;
-      var x = p.tx * W + Math.sin(t * 0.9 + p.sph) * 3.2;
-      var y = p.ty * H + Math.cos(t * 0.74 + p.sph) * 2.8;
+      var x = p.tx * W + Math.sin(t * 0.9 + p.sph) * 0.9;
+      var y = p.ty * H + Math.cos(t * 0.74 + p.sph) * 0.8;
       var rad = p.tr * K;
-      ctx.globalAlpha = fade * (0.80 + 0.20 * Math.sin(t * 2.2 + p.tw));
-      ctx.drawImage(p.spT, x - rad, y - rad, rad * 2, rad * 2);
+      ctx.globalAlpha = fade * (0.86 + 0.14 * Math.sin(t * 2.2 + p.tw));
+      ctx.drawImage(SP.textGold, x - rad, y - rad, rad * 2, rad * 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  // 红色的字母描边粒子
+  function drawTextRim(be, t, mul) {
+    if (be < 0.02) return;
+    mul = mul === undefined ? 1 : mul;
+    var fade = Math.min(1, (be - 0.05) * 1.6) * mul;
+    if (fade <= 0) return;
+    ctx.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < RED_POOL.length; i++) {
+      var p = RED_POOL[i];
+      if (p.tx === undefined) continue;
+      var tx = p.tx * W + Math.sin(t * 0.85 + p.sph) * 0.9;
+      var ty = p.ty * H + Math.cos(t * 0.7 + p.sph) * 0.8;
+      var x = lerp(p.fx * W, tx, be);
+      var y = lerp(p.fy * H, ty, be);
+      var rad = p.tr * K;
+      ctx.globalAlpha = fade * (0.62 + 0.38 * Math.sin(t * 3.1 + p.tw));
+      ctx.drawImage(SP.redGlow, x - rad, y - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
@@ -951,28 +1121,35 @@
     TEXT_KEY = key;
     TEXT_PTS = [];
 
-    var bw = Math.max(80, Math.round(W * 0.86)), bh = Math.max(40, Math.round(H * 0.30));
+    // 分两行排，字号能大一倍，"MERRY" 在上、"CHRISTMAS" 在下
+    var LINES = ['MERRY', 'CHRISTMAS'];
+    var bw = Math.max(80, Math.round(W * 0.86)), bh = Math.max(40, Math.round(H * 0.34));
     var c = document.createElement('canvas');
     c.width = bw; c.height = bh;
     var g = c.getContext('2d');
     var FONT = '700 %SPX% Georgia, "Times New Roman", serif';
     g.font = FONT.replace('%SPX%', '100px');
     try { g.letterSpacing = '6px'; } catch (e) { }
-    var base = g.measureText('MERRY CHRISTMAS').width || 1;
-    var fs = Math.round(100 * bw * 0.95 / base);
-    fs = Math.max(16, Math.min(fs, Math.round(bh * 0.84)));
-    g.font = FONT.replace('%SPX%', fs + 'px');
-    try { g.letterSpacing = Math.round(fs * 0.07) + 'px'; } catch (e) { }
-    g.fillStyle = '#fff';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('MERRY CHRISTMAS', bw / 2, bh / 2);
-    // 描边加粗：细衬线采样出来太散，加粗后字形更实
-    g.strokeStyle = '#fff';
-    g.lineWidth = Math.max(1, fs * 0.055);
-    g.lineJoin = 'round';
-    g.strokeText('MERRY CHRISTMAS', bw / 2, bh / 2);
+    var wmax = 1;
+    for (var li = 0; li < LINES.length; li++) wmax = Math.max(wmax, g.measureText(LINES[li]).width || 1);
+    var fs = Math.round(100 * bw * 0.94 / wmax);
+    fs = Math.max(16, Math.min(fs, Math.round(bh * 0.50)));
+    var ls = Math.round(fs * 0.06);
+    var ys = [bh * 0.285, bh * 0.745];
 
+    function fontOn(ctx) {
+      ctx.font = FONT.replace('%SPX%', fs + 'px');
+      try { ctx.letterSpacing = ls + 'px'; } catch (e) { }
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+    }
+    fontOn(g);
+    g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineJoin = 'round';
+    g.lineWidth = Math.max(1, fs * 0.03);
+    for (li = 0; li < LINES.length; li++) {
+      g.fillText(LINES[li], bw / 2, ys[li]);
+      g.strokeText(LINES[li], bw / 2, ys[li]);
+    }
     var data = g.getImageData(0, 0, bw, bh).data;
     // 先算字形覆盖面积，再反推格距，让格点数正好等于粒子数（每格一个点⇒均匀铺满）
     var ink = 0, STEP = 2;
@@ -989,23 +1166,58 @@
       for (var x = 0; x < bw; x += STEP) {
         if (data[(y * bw + x) * 4 + 3] < 135) continue;
         var k = Math.floor(x / cell) + '_' + Math.floor(y / cell);
-        if (seen[k]) continue;
-        seen[k] = 1;
-        // 轻微抖动，避免机械网格感
-        pts.push({
-          x: Math.max(0, Math.min(1, (x + (Math.random() - 0.5) * cell * 0.45) / bw)),
-          y: Math.max(0, Math.min(1, (y + (Math.random() - 0.5) * cell * 0.45) / bh))
-        });
+        var e = seen[k];
+        if (!e) { seen[k] = { n: 1, x: x, y: y }; continue; }
+        // 格内随机留点（蓄水池抽样），否则每格都取左上角会导致周期性空洞
+        e.n++;
+        if (Math.random() * e.n < 1) { e.x = x; e.y = y; }
       }
     }
+    for (var sk in seen) {
+      var q0 = seen[sk];
+      pts.push({
+        x: Math.max(0, Math.min(1, (q0.x + (Math.random() - 0.5) * cell * 0.55) / bw)),
+        y: Math.max(0, Math.min(1, (q0.y + (Math.random() - 0.5) * cell * 0.55) / bh))
+      });
+    }
     TEXT_PTS = pts;
+
+    // 再沿字形外沿描一圈红点：用两档描边求出字外的一圈环带，只在环里取点
+    var pad = Math.max(2, fs * 0.045);
+    var baseW = Math.max(1, fs * 0.03);
+    function maskWith(w) {
+      var mc = document.createElement('canvas'); mc.width = bw; mc.height = bh;
+      var mg = mc.getContext('2d');
+      fontOn(mg);
+      mg.fillStyle = '#fff'; mg.strokeStyle = '#fff'; mg.lineJoin = 'round';
+      for (var mi = 0; mi < LINES.length; mi++) {
+        mg.fillText(LINES[mi], bw / 2, ys[mi]);
+        if (w > 0) { mg.lineWidth = w; mg.strokeText(LINES[mi], bw / 2, ys[mi]); }
+      }
+      return mg.getImageData(0, 0, bw, bh).data;
+    }
+    var outer = maskWith(baseW + pad * 1.75);
+    var inner = maskWith(baseW + pad * 0.45);
+    var rstep = Math.max(2, Math.round(fs * 0.019));
+    var seenR = {}, rim = [];
+    for (var ry = 0; ry < bh; ry += rstep) {
+      for (var rx = 0; rx < bw; rx += rstep) {
+        var iO = (ry * bw + rx) * 4 + 3;
+        if (outer[iO] <= 135 || inner[iO] > 135) continue;
+        var kk = Math.floor(rx / rstep) + '_' + Math.floor(ry / rstep);
+        if (seenR[kk]) continue;
+        seenR[kk] = 1;
+        rim.push({ x: rx / bw, y: ry / bh });
+      }
+    }
+    TEXT_RIM = rim;
     return pts;
   }
 
-  // 文字区域（归一化）：宽 0.88W，高 0.30H，竖屏稍靠下
+  // 文字区域（归一化）：宽 0.86W，高 0.34H，竖屏稍靠下
   function textBox() {
     var portrait = H > W * 1.06;
-    return { cy: portrait ? 0.30 : 0.295 };
+    return { cy: portrait ? 0.285 : 0.275 };
   }
 
   function scatterTargets(renew) {
@@ -1025,12 +1237,12 @@
       p.sr = 2.0 + Math.random() * 4.4;           // 散开后的粒子屏幕半径
       p.sph = Math.random() * 6.283;
       p.spG = SCATTER_PAL[(Math.random() * SCATTER_PAL.length) | 0];
-      if (p.text && ti < pts.length) {            // 彩灯 → 文字
+      if (p.text && ti < pts.length) {            // 彩灯 → 金色字形
         var pt = pts[ti++];
         p.tx = 0.07 + pt.x * 0.86;
-        p.ty = (box.cy - 0.15) + pt.y * 0.30;
-        p.tr = 4.0 + Math.random() * 0.9;
-        p.spT = TEXT_PAL[(Math.random() * TEXT_PAL.length) | 0];
+        p.ty = (box.cy - 0.17) + pt.y * 0.34;
+        p.tr = 2.7 + Math.random() * 0.5;
+        p.spT = SP.textGold;
       } else {
         p.tx = undefined;
       }
@@ -1039,12 +1251,29 @@
     for (var k = 0; k < TEXT_POOL.length && ti < pts.length; k++) {
       var pe = TEXT_POOL[k];
       pe.tx = 0.07 + pts[ti].x * 0.86;
-      pe.ty = (box.cy - 0.15) + pts[ti].y * 0.30;
-      pe.tr = 3.8 + Math.random() * 0.9;
+      pe.ty = (box.cy - 0.17) + pts[ti].y * 0.34;
+      pe.tr = 2.5 + Math.random() * 0.45;
       pe.sph = Math.random() * 6.283;
-      pe.spT = TEXT_PAL[(Math.random() * TEXT_PAL.length) | 0];
       ti++;
     }
+
+    // 红色描边粒子：从树上的随机位置飞过去，包在字外面
+    var rim = TEXT_RIM.slice();
+    for (var r2 = rim.length - 1; r2 > 0; r2--) {
+      var q2 = (Math.random() * (r2 + 1)) | 0, tmpr = rim[r2]; rim[r2] = rim[q2]; rim[q2] = tmpr;
+    }
+    for (var rd = 0; rd < RED_POOL.length; rd++) {
+      var pr = RED_POOL[rd];
+      if (rd >= rim.length) { pr.tx = undefined; continue; }
+      pr.tx = 0.07 + rim[rd].x * 0.86;
+      pr.ty = (box.cy - 0.17) + rim[rd].y * 0.34;
+      pr.sph = Math.random() * 6.283;
+      var n = NEEDLES[(Math.random() * NEEDLES.length) | 0];
+      var qn = project(n.x, n.y, n.z);
+      pr.fx = qn ? qn.x / W : 0.5;
+      pr.fy = qn ? qn.y / H : 0.5;
+    }
+    TEXT_CACHE = null;          // 目标点变了，预渲染图要重建
   }
 
   function sparkleFlash() {
@@ -1143,16 +1372,10 @@
         return false;
       }
     },
-    // 捏合拖动：和鼠标拖拽同一套手感，松手停在当前角度
-    setGrab: function (on) { cam.handGrab = !!on; if (!on) cam.vRot = 0; },
-    drag: function (dx, dy) {
-      cam.rot += dx * 0.005;
-      cam.tilt = Math.max(-0.5, Math.min(0.42, cam.tilt + dy * 0.0022));
-    },
     setBurst: function (v) { setBurst(v); },
     isBurst: function () { return burstTarget > 0.5; },
     burstAmount: function () { return burstT; },
-    cam: function () { return { rot: cam.rot, tilt: cam.tilt, zoom: cam.zoom, grab: cam.handGrab }; },
+    cam: function () { return { rot: cam.rot, tilt: cam.tilt, zoom: cam.zoom }; },
     cardPos: function (i) {
       var g = baubleGeom(CARDS[i]);
       return g ? { x: g.x, y: g.y, rx: g.rx, ry: g.ry } : null;
@@ -1177,7 +1400,7 @@
     var t = (now - start) / 1000;
     clock = t;
 
-    if (!cam.drag && !cam.handGrab) {
+    if (!cam.drag) {
       if (cam.auto && burstT < 0.05) cam.rot += (0.10 * dt * 0.001) + cam.vRot;
       cam.vRot *= 0.955;
       if (Math.abs(cam.vRot) < 0.00002) cam.vRot = 0;
@@ -1695,7 +1918,6 @@ const HAND_CONNECTIONS = [
 
 let lastLandmarks = null;
 let palmFrames = 0, fistFrames = 0, palmArmed = true, fistArmed = true;
-let grabbing = false, grabX = 0, grabY = 0;
 
 // 五指伸展程度：指尖离手腕 比 指节离手腕
 function handOpenness(lm) {
@@ -1719,7 +1941,6 @@ function handleResult(res) {
     hasAim = false;
     noHandCount++;
     palmFrames = 0; fistFrames = 0; palmArmed = true; fistArmed = true;
-    if (grabbing) { grabbing = false; S.setGrab(false); }
     S.setAim(0, 0, false);
     pinchClosed = false;
     if (noHandCount === 3) S.autoClose();
@@ -1760,7 +1981,6 @@ function handleResult(res) {
 
   // ---- 已散开：粒子在天上，铃铛浮在屏幕里 ----
   if (S.isBurst()) {
-    if (grabbing) { grabbing = false; S.setGrab(false); }
     palmFrames = 0;
     fistFrames = isFist ? fistFrames + 1 : 0;
     if (fistFrames >= 5 && fistArmed) {
@@ -1785,33 +2005,17 @@ function handleResult(res) {
   if (palmFrames >= 5 && palmArmed) {
     palmArmed = false;
     palmFrames = 0;
-    if (grabbing) { grabbing = false; S.setGrab(false); }
     S.setBurst(1);
     setStatus('张开手掌 · 整棵树散开了', 'on');
     return;
   }
 
-  // ---- 捏合：照片上打开照片，空处拖动整棵树 ----
-  const opened = S.setPinch(pinchRatio, pinchClosed, !grabbing);
-  if (pinchClosed && !opened) {
-    if (!grabbing) {
-      grabbing = true;
-      grabX = smoothX; grabY = smoothY;
-      S.setGrab(true);
-    } else {
-      const dx = smoothX - grabX, dy = smoothY - grabY;
-      if (Math.abs(dx) + Math.abs(dy) > 0.2) S.drag(dx, dy);
-      grabX = smoothX; grabY = smoothY;
-    }
-  } else if (grabbing) {
-    grabbing = false;
-    S.setGrab(false);
-  }
+  // ---- 捏合：只用来打开照片（散开时同样有效） ----
+  const opened = S.setPinch(pinchRatio, pinchClosed, true);
 
-  if (grabbing) setStatus('拖动中 · 松开停在当前角度', 'on');
+  if (pinchClosed) setStatus(opened ? '已打开 · 松开手指收起' : '对准铃铛捏合才能打开照片', 'on');
   else if (isPalm) setStatus('手掌张开 · 保持一下就散开', 'on');
-  else if (pinchClosed) setStatus(opened ? '已打开 · 松开手指收起' : '对准照片再捏合', 'on');
-  else setStatus('捏合拖动树 · 张开手掌散开 · 握拳收回', 'on');
+  else setStatus('捏合开照片 · 张开手掌散开 · 握拳收回', 'on');
 }
 
 function drawPreview() {
