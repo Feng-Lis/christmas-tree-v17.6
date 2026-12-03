@@ -1038,34 +1038,212 @@
 })();
 </script>
 
+<!-- ============ 摄像头：独立脚本，页面一加载就申请权限 ============ -->
+<script>
+(function () {
+  "use strict";
+  var camPanel = document.getElementById('camPanel');
+  var camText = document.getElementById('camText');
+  var camDot = document.getElementById('camDot');
+  var errText = document.getElementById('errText');
+  var btnCam = document.getElementById('btnCam');
+
+  function setStatus(text, state) {
+    if (!camText) return;
+    camText.textContent = text;
+    if (camDot) camDot.className = 'dot' + (state === 'on' ? ' on' : state === 'wait' ? ' wait' : '');
+  }
+  function showErr(msg) {
+    if (!errText) { console.warn(msg); return; }
+    errText.textContent = msg;
+    errText.classList.add('show');
+  }
+  function clearErr() {
+    if (errText) errText.classList.remove('show');
+  }
+  window.__camUI = { setStatus: setStatus, showErr: showErr, clearErr: clearErr };
+
+  var video = document.createElement('video');
+  video.playsInline = true;
+  video.setAttribute('playsinline', '');
+  video.muted = true;
+  video.autoplay = true;
+  video.width = 640;
+  video.height = 480;
+
+  var readyCbs = [];
+  function fireReady(s) {
+    for (var i = 0; i < readyCbs.length; i++) {
+      try { readyCbs[i](s); } catch (e) { console.error(e); }
+    }
+  }
+
+  function describe(e) {
+    var n = String((e && (e.name || e.message)) || e);
+    if (n.indexOf('NotAllowedError') >= 0 || n.indexOf('SecurityError') >= 0 || n.indexOf('Permission') >= 0) {
+      return '摄像头权限未开启：点地址栏左侧的摄像头图标 → 选择“允许”，然后刷新页面即可自动进入手势模式。';
+    }
+    if (n.indexOf('NotFoundError') >= 0 || n.indexOf('DevicesNotFound') >= 0) {
+      return '没有找到摄像头设备，可以先用鼠标模式浏览。';
+    }
+    if (n.indexOf('NotReadableError') >= 0 || n.indexOf('TrackStart') >= 0) {
+      return '摄像头被其他程序占用（微信、钉钉、OBS 等），关掉后点“重试”即可。';
+    }
+    if (n.indexOf('OverconstrainedError') >= 0) {
+      return '摄像头不支持所需的分辨率，请换一个摄像头或点重试。';
+    }
+    return '摄像头启动失败：' + n;
+  }
+
+  var cam = {
+    stream: null,
+    starting: null,
+    video: video,
+    state: 'idle',           // idle | pending | live | error
+    start: function () {
+      var self = this;
+      if (self.stream) return Promise.resolve(self.stream);
+      if (self.starting) return self.starting;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        var er = new Error('当前环境不支持摄像头（需要 https 或 localhost 访问）');
+        self.state = 'error';
+        setStatus('摄像头不可用', 'err');
+        showErr(describe(er));
+        return Promise.reject(er);
+      }
+      self.state = 'pending';
+      setStatus('正在请求摄像头…', 'wait');
+      var p = navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        audio: false
+      }).then(function (s) {
+        self.stream = s;
+        self.state = 'live';
+        self.starting = null;
+        video.srcObject = s;
+        var pl = video.play();
+        if (pl && pl.catch) pl.catch(function () { });
+        clearErr();
+        if (camPanel) camPanel.classList.add('show');
+        setStatus('摄像头已连接 · 正在加载手势模型…', 'wait');
+        if (window.__gateHide) window.__gateHide();
+        fireReady(s);
+        return s;
+      }, function (e) {
+        self.starting = null;
+        self.state = 'error';
+        setStatus('摄像头未开启', 'err');
+        showErr(describe(e));
+        throw e;
+      });
+      self.starting = p;
+      return p;
+    },
+    retry: function () {
+      if (this.starting) return this.starting;
+      return this.start();
+    },
+    onReady: function (fn) {
+      if (this.state === 'live') { try { fn(this.stream); } catch (e) { console.error(e); } return; }
+      readyCbs.push(fn);
+    }
+  };
+  window.__camera = cam;
+
+  // 点按钮：有手势力，立即拉起授权 / 已在申请中就提示等弹窗
+  if (btnCam) {
+    btnCam.addEventListener('click', function () {
+      clearErr();
+      if (cam.stream) {
+        if (window.__gateHide) window.__gateHide();
+        return;
+      }
+      if (cam.starting) {
+        setStatus('授权弹窗已弹出，请选择“允许”', 'wait');
+        showErr('如果没看到弹窗，请看浏览器地址栏左侧的摄像头图标，允许后刷新页面。');
+        return;
+      }
+      cam.start().catch(function () { });
+    });
+  }
+
+  // 页面一加载就申请：已授权则静默启动，未决定则立刻弹授权框
+  function kick() {
+    if (cam.stream || cam.starting) return;
+    cam.start().catch(function () { });
+  }
+
+  function autoStart() {
+    if (window.__cameraBooted) return;
+    window.__cameraBooted = true;
+    if (!navigator.permissions || !navigator.permissions.query) { kick(); return; }
+    navigator.permissions.query({ name: 'camera' }).then(function (st) {
+      // 用户在地址栏里把权限改成“允许”后，不用刷新也能自己起来
+      st.onchange = function () {
+        if (st.state === 'granted') kick();
+      };
+      if (st.state === 'denied') {
+        setStatus('摄像头权限已被拒绝', 'err');
+        showErr('摄像头权限被浏览器记住了：点地址栏左侧的摄像头图标 → “总是允许”，然后刷新页面即可自动进入手势模式。');
+        return;
+      }
+      kick();
+    }).catch(function () { kick(); });
+
+    // 授权弹窗迟迟不出现时给个明确指引
+    setTimeout(function () {
+      if (!cam.stream && !cam.state.match(/error/)) {
+        showErr('还没看到授权弹窗？点地址栏左侧的摄像头图标 → 选择“允许”，然后刷新页面，就会自动进入手势模式。');
+      }
+    }, 12000);
+  }
+
+  // 从后台标签页切回来时补一次启动
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !cam.stream) kick();
+  });
+
+  autoStart();
+})();
+</script>
+
 <!-- ============ 手势：MediaPipe HandLandmarker ============ -->
 <script type="module">
-let FilesetResolver, HandLandmarker;
-try {
+const UI = window.__camUI || { setStatus: function () { }, showErr: function () { }, clearErr: function () { } };
+const cam = window.__camera;
+const video = cam ? cam.video : null;
+
+function setStatus(t, s) { UI.setStatus(t, s); }
+function showErr(m) { UI.showErr(m); }
+
+// 模型（wasm + task，约 19MB）在页面加载时就开始下载，和摄像头授权并行
+const modelPromise = (async () => {
   const mod = await import('./vendor/vision_bundle.mjs');
-  FilesetResolver = mod.FilesetResolver;
-  HandLandmarker = mod.HandLandmarker;
-} catch (err) {
-  console.warn('MediaPipe 加载失败（file:// 打开时属正常，请用 http 访问）', err);
-}
+  const vision = await mod.FilesetResolver.forVisionTasks('./vendor/wasm');
+  const base = {
+    runningMode: 'VIDEO',
+    numHands: 1,
+    minHandDetectionConfidence: 0.5,
+    minHandPresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5
+  };
+  try {
+    return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
+      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'GPU' }
+    }, base));
+  } catch (e) {
+    return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
+      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'CPU' }
+    }, base));
+  }
+})();
+modelPromise.catch(() => { });
 
-const gate = document.getElementById('gate');
-const btnCam = document.getElementById('btnCam');
-const btnMouse = document.getElementById('btnMouse');
-const errText = document.getElementById('errText');
 const panel = document.getElementById('camPanel');
-const camDot = document.getElementById('camDot');
-const camText = document.getElementById('camText');
 const preview = document.getElementById('camPreview');
-const pctx = preview.getContext('2d');
+const pctx = preview ? preview.getContext('2d') : null;
 
-const video = document.createElement('video');
-video.playsInline = true;
-video.muted = true;
-video.autoplay = true;
-video.width = 640; video.height = 480;
-
-let landmarker = null, stream = null, running = false;
+let landmarker = null, running = false;
 let lastVideoTime = -1;
 let lastDetect = 0;
 let smoothX = 0, smoothY = 0, hasAim = false;
@@ -1073,67 +1251,26 @@ let pinchClosed = false;
 let pinchRatio = 1;
 let noHandCount = 0;
 
-function setStatus(text, state) {
-  if (!camText) return;
-  camText.textContent = text;
-  if (camDot) camDot.className = 'dot' + (state === 'on' ? ' on' : state === 'wait' ? ' wait' : '');
-}
-
-function showErr(msg) {
-  if (!errText) { console.warn(msg); return; }
-  errText.textContent = msg;
-  errText.classList.add('show');
-}
-
-async function initModel() {
-  if (!FilesetResolver) throw new Error('手势运行库未加载');
-  const vision = await FilesetResolver.forVisionTasks('./vendor/wasm');
-  try {
-    landmarker = await HandLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numHands: 1,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
-  } catch (e) {
-    landmarker = await HandLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: './models/hand_landmarker.task', delegate: 'CPU' },
-      runningMode: 'VIDEO',
-      numHands: 1,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
-  }
-}
-
-async function startCamera() {
+async function startSession() {
+  if (running) return;
+  if (window.__gateHide) window.__gateHide();
   setStatus('正在加载手势模型…', 'wait');
-  if (errText) errText.classList.remove('show');
   try {
-    await initModel();
+    landmarker = await modelPromise;
   } catch (e) {
     console.error(e);
     setStatus('手势模型加载失败', 'err');
-    showErr('手势模型加载失败：' + (e && e.message ? e.message : e) + '（需通过 http/https 访问，本地直接双击打开不支持）');
-    throw e;
+    showErr('手势模型加载失败：' + (e && e.message ? e.message : e) + '。请刷新页面重试（也可以通过鼠标点击照片）。');
+    return;
   }
-
-  setStatus('正在请求摄像头…', 'wait');
-  stream = await navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-    audio: false
-  });
-  video.srcObject = stream;
-  await video.play();
+  if (!cam || !cam.stream) return;   // 等摄像头就绪再启动
+  if (panel) panel.classList.add('show');
   running = true;
-  window.__gateHide();
-  panel.classList.add('show');
   setStatus('请把手伸到画面中', 'wait');
   requestAnimationFrame(loop);
 }
+
+if (cam) cam.onReady(function () { startSession(); });
 
 function loop() {
   if (!running) return;
@@ -1242,9 +1379,12 @@ function drawPreview() {
   }
 }
 
-btnMouse.addEventListener('click', () => {
-  window.__gateHide();
-});
+const btnMouse = document.getElementById('btnMouse');
+if (btnMouse) {
+  btnMouse.addEventListener('click', () => {
+    window.__gateHide();
+  });
+}
 
 // 调试/演示参数：?nogate=1 跳过启动页；?open=N 直接展开第 N 张
 const qs = new URLSearchParams(location.search);
@@ -1257,27 +1397,13 @@ if (qs.get('open')) {
   if (idx >= 0 && window.SceneAPI) window.SceneAPI.open(idx);
 }
 
-btnCam.addEventListener('click', async () => {
-  btnCam.disabled = true;
-  try {
-    await startCamera();
-  } catch (e) {
-    console.error(e);
-    const msg = String(e && e.name || e);
-    if (msg.indexOf('NotAllowedError') >= 0) {
-      showErr('摄像头权限被拒绝。请在浏览器地址栏左侧的图标里允许摄像头，然后刷新页面重试。');
-    } else if (msg.indexOf('NotFoundError') >= 0) {
-      showErr('没有检测到摄像头设备，可以先使用鼠标模式。');
-    } else if (!location.protocol.startsWith('http')) {
-      showErr('当前是本地文件方式打开，浏览器禁止读取摄像头与模型。请通过 http/https 访问（部署后的在线地址即可）。');
-    } else {
-      showErr('启动失败：' + (e && e.message ? e.message : msg));
-    }
-    setStatus('摄像头未启动', 'err');
-  } finally {
-    btnCam.disabled = false;
-  }
-});
+// 万一摄像头脚本没跑起来，这里再兜一层：直接拉起授权
+const btnCamEl = document.getElementById('btnCam');
+if (btnCamEl && !window.__camera) {
+  btnCamEl.addEventListener('click', () => {
+    showErr('当前浏览器环境不支持摄像头（需要通过 https 访问）。');
+  });
+}
 </script>
 </body>
 </html>
