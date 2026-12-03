@@ -920,9 +920,9 @@
     }
     ctx.globalAlpha = 1;
 
-    // 稳定散开态用预渲染图（省掉三千多次逐颗绘制），过渡时逐颗飞
-    if (be > 0.03 && !TEXT_CACHE) ensureTextCache(900);   // 提前分批烘好，避免切换时长卡顿
-    var imgT = Math.max(0, Math.min(1, (be - 0.86) / 0.12));
+    // 稳定散开态用预渲染图（省掉上万次逐颗绘制），过渡时逐颗飞
+    if (be > 0.03 && !TEXT_CACHE) ensureTextCache(be > 0.7 ? 4000 : 1200);   // 后半程加速烘完
+    var imgT = TEXT_CACHE ? Math.max(0, Math.min(1, (be - 0.86) / 0.12)) : 0;   // 没烘好就继续用粒子，绝不空字
     if (imgT < 1) {
       drawTextLights(t, be, 1 - imgT);
       drawTextPool(be, t, 1 - imgT);
@@ -1043,8 +1043,8 @@
   // 只在散开时现身的文字粒子（给字形补密度）
   var TEXT_POOL = [];
   (function buildTextPool() {
-    for (var i = 0; i < 6000; i++) {
-      TEXT_POOL.push({ tr: 4.5 + Math.random() * 0.7, ta: 0.88 + Math.random() * 0.12, sph: Math.random() * 6.283, spT: SP.textGold, tw: Math.random() * 6.283 });
+    for (var i = 0; i < 9000; i++) {
+      TEXT_POOL.push({ tr: 4.0 + Math.random() * 0.7, ta: 0.88 + Math.random() * 0.12, sph: Math.random() * 6.283, spT: SP.textGold, tw: Math.random() * 6.283 });
     }
   })();
 
@@ -1550,7 +1550,8 @@
   var last = performance.now(), start = last;
 
   function frame(now) {
-    var dt = Math.min(now - last, 60);
+    var rawDt = now - last;
+    var dt = Math.min(rawDt, 60);
     last = now;
     var t = (now - start) / 1000;
     clock = t;
@@ -1563,7 +1564,8 @@
 
     // 散开 / 凝实过渡：线性推进 + smoothstep 缓动，时长固定，飞行动画才看得清
     if (burstT !== burstTarget) {
-      var bstep = dt / BURST_MS;
+      // 用真实经过时间推进（上限放宽），掉帧时总时长也不会被拉长
+      var bstep = Math.min(rawDt, 200) / BURST_MS;
       if (burstT < burstTarget) burstT = Math.min(burstTarget, burstT + bstep);
       else burstT = Math.max(burstTarget, burstT - bstep);
     }
@@ -1676,10 +1678,18 @@
   resize();
   requestAnimationFrame(frame);
 
-  // 空闲时先把"字+红边"的采样点算好：那一步要读几次整幅像素，放到散开瞬间做会掉一帧
+  // 空闲时把散开要用的东西全备好：字形的采样点（要读几次整幅像素）和预渲染图。
+  // 否则这些活儿会全部挤在"张开手掌"那一刻做，掉帧就是这么来的。
   setTimeout(function () {
-    try { buildTextPoints(LIGHTS.length + ORBS.length + TEXT_POOL.length); } catch (e) { }
-  }, 900);
+    try {
+      var want = LIGHTS.length + ORBS.length + TEXT_POOL.length;
+      buildTextPoints(want);
+      scatterTargets(true);
+      var iv = setInterval(function () {
+        if (ensureTextCache(3500)) clearInterval(iv);
+      }, 50);
+    } catch (e) { }
+  }, 1100);
 
   // 供手势模块更新按钮状态
   window.__gateHide = function () {
