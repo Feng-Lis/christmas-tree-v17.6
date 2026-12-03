@@ -885,7 +885,7 @@
         px = lerp(px, tx, be);
         py = lerp(py, ty, be);
         rad = lerp(rad, p.sr * K, be);
-        alpha *= (0.74 + 0.26 * be) * depth;
+        alpha *= (0.55 + 0.45 * be) * depth;        // 刚散开时压低一点，密集区不会堆成一片白
         // 散开态走批量填充，一次 fill 画几百颗
         pbAdd(p.bi, pbB(alpha), px, py, rad);
         return;
