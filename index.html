@@ -84,9 +84,9 @@
     font-family:ui-sans-serif,system-ui,sans-serif;font-size:12.5px;line-height:1.9;
     color:rgba(198,214,235,.66);margin:10px 0 22px;
   }
-  .steps{display:flex;gap:10px;margin:0 0 24px;text-align:left}
+  .steps{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 24px;text-align:left}
   .step{
-    flex:1;padding:12px 12px 14px;border-radius:12px;background:rgba(255,255,255,.035);
+    flex:1 1 42%;padding:12px 12px 14px;border-radius:12px;background:rgba(255,255,255,.035);
     border:1px solid rgba(255,255,255,.06);
   }
   .step b{display:block;font-size:11px;letter-spacing:.18em;color:rgba(255,205,125,.9);margin-bottom:6px;font-weight:600}
@@ -139,16 +139,17 @@
   <div class="cam-status"><i class="dot" id="camDot"></i><span id="camText">等待开启摄像头</span></div>
 </div>
 
-<div class="hint">捏合手指打开照片 · 松开收回 · 拖动旋转 · 滚轮缩放</div>
+<div class="hint">捏合拖动转树 · 张开手掌散开 · 握拳收回 · 滚轮缩放</div>
 
 <div class="gate" id="gate">
   <div class="gate-card">
-    <h2>用手势打开照片</h2>
-    <div class="lead">六张照片做成小铃铛，嵌在圣诞树的枝叶里，会随树一起旋转。把手放到摄像头前，用食指指向铃铛，捏合拇指与食指即可放大查看。</div>
+    <h2>用手势和这棵树互动</h2>
+    <div class="lead">六张照片做成小铃铛，嵌在枝叶里随树旋转。把手放到摄像头前：捏合可以打开照片、也能像鼠标一样拖动整棵树；张开手掌，整棵树会散成满屏绿色粒子；握拳再把它们收拢回来。</div>
     <div class="steps">
-      <div class="step"><b>01 指向</b><span>食指指尖对准树上的铃铛</span></div>
-      <div class="step"><b>02 捏合</b><span>拇指与食指捏紧，照片展开</span></div>
-      <div class="step"><b>03 松开</b><span>松开手指，照片回到树上</span></div>
+      <div class="step"><b>01 指向 · 捏合</b><span>对准铃铛捏合，照片展开</span></div>
+      <div class="step"><b>02 捏合拖动</b><span>捏住空处左右晃，整棵树跟着转</span></div>
+      <div class="step"><b>03 张开手掌</b><span>五指张开，树散成满屏绿色粒子</span></div>
+      <div class="step"><b>04 握拳</b><span>握拳，粒子重新凝聚成树</span></div>
     </div>
     <div class="btns">
       <button class="primary" id="btnCam">开启摄像头手势</button>
@@ -298,7 +299,7 @@
   /* ---------- 相机 ---------- */
   var cam = {
     rot: 0.08, tilt: -0.055, zoom: 1, dist: 1750, fov: 1445,
-    vRot: 0, drag: false, lastX: 0, lastY: 0, auto: true
+    vRot: 0, drag: false, lastX: 0, lastY: 0, auto: true, handGrab: false
   };
 
   function project(x, y, z) {
@@ -455,16 +456,17 @@
     };
   }
 
-  function drawBauble(card) {
+  function drawBauble(card, fadeArg) {
     var g = baubleGeom(card);
     if (!g) return;
     if (g.nz > -0.02) return;                       // 背面不画
     var edge = Math.min(1, Math.max(0, (Math.abs(g.nz) - 0.02) / 0.22));
-    if (edge <= 0.004) return;
+    var fade = fadeArg === undefined ? 1 : fadeArg;
+    if (edge <= 0.004 || fade <= 0.01) return;
 
     var rx = g.rx, ry = g.ry, ir = 0.93;
     ctx.save();
-    ctx.globalAlpha = edge;
+    ctx.globalAlpha = edge * fade;
     ctx.translate(g.x, g.y);
     ctx.rotate(g.ang);
 
@@ -678,6 +680,7 @@
     ctx.save();
     ctx.translate(gx, gy);
     ctx.scale(1, RY / RX);
+    ctx.globalAlpha = 1 - easeBurst();
     var gr = ctx.createRadialGradient(0, 0, 0, 0, 0, RX);
     gr.addColorStop(0, 'rgba(74,168,124,0.22)');
     gr.addColorStop(0.35, 'rgba(46,110,96,0.11)');
@@ -720,10 +723,11 @@
   }
 
   function drawTree(t) {
+    var be = easeBurst();
     var list = NEEDLES.concat(LIGHTS, ORBS);
     // 铃铛混进同一套深度排序：更靠前的枝叶会盖住球边，形成"嵌在树里"的层次
     for (var c = 0; c < CARDS.length; c++) {
-      if (CARDS[c].open > 0.02) continue;
+      if (CARDS[c].open > 0.02 || be > 0.30) continue;
       // 深度用到球的前表面（不是球心），只让真正更靠前的枝叶盖住球边
       list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z, bias: CARDS[c].w * 0.78 });
     }
@@ -735,7 +739,7 @@
     ctx.globalCompositeOperation = 'source-over';
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      if (p.bauble) { drawBauble(p.bauble); continue; }
+      if (p.bauble) { drawBauble(p.bauble, 1 - be * 3.2); continue; }
       var q = project(p.x, p.y, p.z);
       if (!q) continue;
       var depth = Math.max(0.45, Math.min(1.35, cam.dist / q.zc));
@@ -746,17 +750,30 @@
       }
       var rad = p.r * q.f;
       if (rad < 0.5 || rad > 160) continue;
+      var sp = p.sp, px = q.x, py = q.y;
+      if (be > 0.001) {
+        // 整棵树飘散成满屏的绿色粒子
+        var tx = p.sx * W + Math.sin(t * 0.5 + p.sph) * 18;
+        var ty = p.sy * H + Math.cos(t * 0.42 + p.sph) * 15;
+        px = lerp(px, tx, be);
+        py = lerp(py, ty, be);
+        rad = lerp(rad, p.sr * K * 1.25, be);
+        if (be > 0.32) sp = p.spG;
+        alpha *= 0.82 + 0.30 * be;
+      }
       ctx.globalAlpha = Math.min(1, alpha * depth);
-      ctx.drawImage(p.sp, q.x - rad, q.y - rad, rad * 2, rad * 2);
+      ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
     }
     ctx.globalAlpha = 1;
   }
 
   function drawStar(t) {
+    var be = easeBurst();
+    if (be > 0.92) return;
     var q = project(0, -TREE_H / 2 - 26, 0);
     if (!q) return;
     var s = 40 * K * cam.zoom * (cam.dist / q.zc);
-    var pulse = 0.82 + 0.18 * Math.sin(t * 2.1);
+    var pulse = (0.82 + 0.18 * Math.sin(t * 2.1)) * (1 - be);
     ctx.globalCompositeOperation = 'lighter';
 
     var g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, s * 3.4);
@@ -830,6 +847,48 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /* ---------- 散开 / 凝实 ---------- */
+  var burstTarget = 0, burstT = 0;
+
+  function easeBurst() { return burstT * burstT * (3 - 2 * burstT); }
+
+  function scatterTargets(renew) {
+    var all = NEEDLES.concat(LIGHTS, ORBS);
+    for (var i = 0; i < all.length; i++) {
+      var p = all[i];
+      if (!renew && p.sx !== undefined) continue;
+      p.sx = Math.random();                       // 屏幕比例位置
+      p.sy = Math.random();
+      p.sr = 4.2 + Math.random() * 8.6;           // 散开后的粒子屏幕半径
+      p.sph = Math.random() * 6.283;
+      p.spG = Math.random() < 0.55 ? SP.green : SP.greenDeep;
+    }
+  }
+
+  function greenFlash() {
+    for (var i = 0; i < 90; i++) {
+      var a = Math.random() * Math.PI * 2;
+      var sp = 1.0 + Math.random() * 3.6;
+      bursts.push({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 0.6,
+        life: 1, r: 6 + Math.random() * 14,
+        sp: Math.random() < 0.6 ? SP.green : SP.greenDeep
+      });
+    }
+  }
+
+  function setBurst(v) {
+    v = v ? 1 : 0;
+    if (v === burstTarget) return;
+    burstTarget = v;
+    if (v) {
+      closeCard(0);
+      scatterTargets(true);
+      greenFlash();
+    }
+  }
+
   /* ---------- 交互状态 ---------- */
   var aim = { x: 0, y: 0, active: false, pinch: 0 };
   var hoverId = -1;
@@ -844,6 +903,7 @@
   }
 
   function pickCard(x, y) {
+    if (burstT > 0.08) return -1;
     var best = -1, bestD = 1e9;
     for (var i = 0; i < CARDS.length; i++) {
       var card = CARDS[i];
@@ -886,10 +946,11 @@
     setAim: function (x, y, active) {
       aim.x = x; aim.y = y; aim.active = !!active;
     },
-    setPinch: function (ratio, closed) {
+    setPinch: function (ratio, closed, allowPick) {
       aim.pinch = ratio;
       if (closed) {
         if (openId >= 0) return true;
+        if (allowPick === false) return false;
         var id = pickCard(aim.x, aim.y);
         if (id >= 0) { openCard(id, 'pinch'); return true; }
         return false;
@@ -898,6 +959,21 @@
         return false;
       }
     },
+    // 捏合拖动：和鼠标拖拽同一套手感，松手停在当前角度
+    setGrab: function (on) { cam.handGrab = !!on; if (!on) cam.vRot = 0; },
+    drag: function (dx, dy) {
+      cam.rot += dx * 0.005;
+      cam.tilt = Math.max(-0.5, Math.min(0.42, cam.tilt + dy * 0.0022));
+    },
+    setBurst: function (v) { setBurst(v); },
+    isBurst: function () { return burstTarget > 0.5; },
+    burstAmount: function () { return burstT; },
+    cam: function () { return { rot: cam.rot, tilt: cam.tilt, zoom: cam.zoom, grab: cam.handGrab }; },
+    cardPos: function (i) {
+      var g = baubleGeom(CARDS[i]);
+      return g ? { x: g.x, y: g.y, rx: g.rx, ry: g.ry } : null;
+    },
+    aim: function () { return { x: aim.x, y: aim.y, active: aim.active, hit: pickCard(aim.x, aim.y) }; },
     // 手离开画面时，只收起由捏合打开的照片
     autoClose: function () {
       if (openSource === 'pinch') closeCard(0);
@@ -916,10 +992,16 @@
     last = now;
     var t = (now - start) / 1000;
 
-    if (!cam.drag) {
-      if (cam.auto) cam.rot += (0.10 * dt * 0.001) + cam.vRot;
+    if (!cam.drag && !cam.handGrab) {
+      if (cam.auto && burstT < 0.05) cam.rot += (0.10 * dt * 0.001) + cam.vRot;
       cam.vRot *= 0.955;
       if (Math.abs(cam.vRot) < 0.00002) cam.vRot = 0;
+    }
+
+    // 散开 / 凝实过渡
+    if (burstT !== burstTarget) {
+      burstT += (burstTarget - burstT) * Math.min(1, dt * 0.0075);
+      if (Math.abs(burstTarget - burstT) < 0.003) burstT = burstTarget;
     }
 
     // 悬停判定
@@ -1405,6 +1487,7 @@ if (cam) cam.onReady(function () { startSession(); });
 
 function loop() {
   if (!running) return;
+  if (window.__pauseLoop) { requestAnimationFrame(loop); return; }
   const now = performance.now();
   if (video.readyState >= 2 && video.currentTime !== lastVideoTime && now - lastDetect > 46) {
     lastVideoTime = video.currentTime;
@@ -1426,15 +1509,35 @@ const HAND_CONNECTIONS = [
 ];
 
 let lastLandmarks = null;
+let palmFrames = 0, fistFrames = 0, palmArmed = true, fistArmed = true;
+let grabbing = false, grabX = 0, grabY = 0;
+
+// 五指伸展程度：指尖离手腕 比 指节离手腕
+function handOpenness(lm) {
+  const w = lm[0];
+  const pairs = [[8, 6], [12, 10], [16, 14], [20, 18]];
+  let open = 0, curl = 0;
+  for (const [tip, pip] of pairs) {
+    const dt = Math.hypot(lm[tip].x - w.x, lm[tip].y - w.y);
+    const dp = Math.hypot(lm[pip].x - w.x, lm[pip].y - w.y) || 1e-5;
+    const r = dt / dp;
+    if (r > 1.22) open++;
+    else if (r < 1.04) curl++;
+  }
+  return { open, curl };
+}
 
 function handleResult(res) {
+  const S = window.SceneAPI;
   if (!res || !res.landmarks || !res.landmarks.length) {
     lastLandmarks = null;
     hasAim = false;
     noHandCount++;
-    window.SceneAPI.setAim(0, 0, false);
+    palmFrames = 0; fistFrames = 0; palmArmed = true; fistArmed = true;
+    if (grabbing) { grabbing = false; S.setGrab(false); }
+    S.setAim(0, 0, false);
     pinchClosed = false;
-    if (noHandCount === 3) window.SceneAPI.autoClose();
+    if (noHandCount === 3) S.autoClose();
     setStatus('未检测到手 · 请把手放进画面', 'wait');
     return;
   }
@@ -1451,7 +1554,11 @@ function handleResult(res) {
   if (!hasAim) { smoothX = sx; smoothY = sy; hasAim = true; }
   else { smoothX += (sx - smoothX) * 0.45; smoothY += (sy - smoothY) * 0.45; }
 
-  window.SceneAPI.setAim(smoothX, smoothY, true);
+  S.setAim(smoothX, smoothY, true);
+
+  // 手掌 / 拳头
+  const { open: openN, curl: curlN } = handOpenness(lm);
+  const isFist = curlN >= 4;
 
   // 捏合判定：拇指-食指距离 / 手掌尺度
   const wrist = lm[0], midMcp = lm[9];
@@ -1459,14 +1566,63 @@ function handleResult(res) {
   const d = Math.hypot(tip.x - thumb.x, tip.y - thumb.y) / palm;
   pinchRatio += (d - pinchRatio) * 0.35;
 
-  const wasClosed = pinchClosed;
   if (!pinchClosed && pinchRatio < 0.42) pinchClosed = true;
   else if (pinchClosed && pinchRatio > 0.62) pinchClosed = false;
+  if (isFist) pinchClosed = false;          // 握拳不算捏合
 
-  const opened = window.SceneAPI.setPinch(pinchRatio, pinchClosed);
+  // 五指全伸且拇指没和食指并在一起，才算"张开手掌"
+  const isPalm = openN >= 4 && !isFist && pinchRatio > 0.80;
 
-  if (pinchClosed) setStatus(opened ? '已打开 · 松开手指收起' : '对准照片再捏合', 'on');
-  else setStatus('已识别到手 · 食指指向照片', 'on');
+  // ---- 已散开：等握拳把树凝实 ----
+  if (S.isBurst()) {
+    if (grabbing) { grabbing = false; S.setGrab(false); }
+    palmFrames = 0;
+    fistFrames = isFist ? fistFrames + 1 : 0;
+    if (fistFrames >= 5 && fistArmed) {
+      fistArmed = false; palmArmed = false; fistFrames = 0;
+      S.setBurst(0);
+      setStatus('握拳 · 树正在凝实', 'on');
+      return;
+    }
+    if (!isFist) fistArmed = true;
+    S.setPinch(pinchRatio, false);
+    setStatus(isFist ? '握拳 · 保持一下' : '已散开 · 握拳让树重新凝聚', 'on');
+    return;
+  }
+
+  // ---- 张开手掌：整棵树散开 ----
+  palmFrames = isPalm ? palmFrames + 1 : 0;
+  if (!isPalm) palmArmed = true;
+  if (palmFrames >= 5 && palmArmed) {
+    palmArmed = false;
+    palmFrames = 0;
+    if (grabbing) { grabbing = false; S.setGrab(false); }
+    S.setBurst(1);
+    setStatus('张开手掌 · 整棵树散开了', 'on');
+    return;
+  }
+
+  // ---- 捏合：照片上打开照片，空处拖动整棵树 ----
+  const opened = S.setPinch(pinchRatio, pinchClosed, !grabbing);
+  if (pinchClosed && !opened) {
+    if (!grabbing) {
+      grabbing = true;
+      grabX = smoothX; grabY = smoothY;
+      S.setGrab(true);
+    } else {
+      const dx = smoothX - grabX, dy = smoothY - grabY;
+      if (Math.abs(dx) + Math.abs(dy) > 0.2) S.drag(dx, dy);
+      grabX = smoothX; grabY = smoothY;
+    }
+  } else if (grabbing) {
+    grabbing = false;
+    S.setGrab(false);
+  }
+
+  if (grabbing) setStatus('拖动中 · 松开停在当前角度', 'on');
+  else if (isPalm) setStatus('手掌张开 · 保持一下就散开', 'on');
+  else if (pinchClosed) setStatus(opened ? '已打开 · 松开手指收起' : '对准照片再捏合', 'on');
+  else setStatus('捏合拖动树 · 张开手掌散开 · 握拳收回', 'on');
 }
 
 function drawPreview() {
@@ -1517,7 +1673,7 @@ if (btnMouse) {
   });
 }
 
-// 调试/演示参数：?nogate=1 跳过启动页；?open=N 直接展开第 N 张
+// 调试/演示参数：?nogate=1 跳过启动页；?open=N 直接展开第 N 张；?debug=1 打开手势注入
 const qs = new URLSearchParams(location.search);
 if (qs.get('nogate') === '1' || qs.get('open')) {
   const g = document.getElementById('gate');
@@ -1526,6 +1682,44 @@ if (qs.get('nogate') === '1' || qs.get('open')) {
 if (qs.get('open')) {
   const idx = parseInt(qs.get('open'), 10) - 1;
   if (idx >= 0 && window.SceneAPI) window.SceneAPI.open(idx);
+}
+
+// 手部姿势合成（仅调试用，用于没有摄像头时验证交互）
+function buildHand(kind) {
+  const P = [];
+  P[0] = [0.50, 0.88];                                     // 手腕
+  P[1] = [0.43, 0.80]; P[2] = [0.37, 0.74]; P[3] = [0.33, 0.69];
+  P[4] = [0.29, 0.64];                                     // 拇指指尖
+  const mcp = [[0.42, 0.64], [0.50, 0.61], [0.58, 0.63], [0.65, 0.67]];
+  P[5] = mcp[0]; P[9] = mcp[1]; P[13] = mcp[2]; P[17] = mcp[3];
+  const idxMap = [[6, 7, 8], [10, 11, 12], [14, 15, 16], [18, 19, 20]];
+  for (let f = 0; f < 4; f++) {
+    const m = mcp[f], [a, b, c] = idxMap[f];
+    const lean = (f - 1.5) * 0.03;
+    if (kind === 'fist' || (kind === 'point' && f > 0)) {
+      P[a] = [m[0] + lean, m[1] - 0.10];
+      P[b] = [m[0] + lean + 0.01, m[1] - 0.15];
+      P[c] = [m[0] + lean + 0.02, m[1] - 0.06];
+    } else {
+      const L = kind === 'pinch' ? 0.30 : 0.32;
+      P[a] = [m[0] + lean * 0.4, m[1] - L * 0.40];
+      P[b] = [m[0] + lean * 0.8, m[1] - L * 0.72];
+      P[c] = [m[0] + lean, m[1] - L];
+    }
+  }
+  if (kind === 'pinch') {
+    P[4] = [P[8][0] - 0.02, P[8][1] + 0.02];
+    P[5] = [0.42, 0.66];
+  }
+  if (kind === 'point') P[4] = [0.27, 0.62];
+  return P.map(p => ({ x: p[0], y: p[1], z: 0 }));
+}
+if (qs.get('debug') === '1') {
+  window.__testHand = function (kind, times, ox, oy) {
+    const h = buildHand(kind);
+    if (ox || oy) for (const p of h) { p.x += (ox || 0); p.y += (oy || 0); }
+    for (let i = 0; i < (times || 1); i++) handleResult({ landmarks: [h] });
+  };
 }
 
 // 万一摄像头脚本没跑起来，这里再兜一层：直接拉起授权
