@@ -23,7 +23,7 @@
   .stage{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;align-items:center;transition:opacity .5s ease,transform .5s ease}
   body.reading .stage{opacity:0;transform:translateY(-8px)}
   body.bursting .stage{opacity:0;transform:translateY(-10px)}
-  .title-wrap{margin-top:4.6vh;text-align:center;animation:fadeDown 1.6s ease-out both}
+  .title-wrap{margin-top:4.6vh;text-align:center;opacity:0}
   h1{
     font-size:clamp(24px,4vw,52px);font-weight:700;letter-spacing:.16em;text-transform:uppercase;
     color:#ffe2a4;
@@ -64,13 +64,49 @@
   .dot.on{background:#4ade80;box-shadow:0 0 8px #4ade80}
   .dot.wait{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
 
-  /* 启动遮罩 */
+  /* 启动遮罩：开场不铺满整屏，让地上的金色光环透出来 */
   .gate{
     position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
-    background:radial-gradient(60% 60% at 50% 45%,rgba(6,10,20,.55),rgba(2,4,10,.86));
-    backdrop-filter:blur(3px);transition:opacity .5s ease,visibility .5s;
+    background:radial-gradient(58% 46% at 50% 48%,rgba(4,8,16,.18),rgba(2,4,10,.62) 72%,rgba(2,4,10,.86) 100%);
+    transition:opacity .75s ease,visibility .75s;
   }
   .gate.hide{opacity:0;visibility:hidden;pointer-events:none}
+  .intro{position:relative;text-align:center;padding:0 26px;transform:translateY(-6vh);pointer-events:auto}
+  .intro-line{
+    font-size:clamp(19px,2.5vw,31px);letter-spacing:.14em;color:#ffe9c0;font-weight:600;
+    text-shadow:0 0 18px rgba(255,200,110,.45),0 0 56px rgba(255,170,60,.22);
+    animation:introLine 1.8s ease-out both;
+  }
+  .intro-sub{
+    margin-top:12px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;letter-spacing:.32em;
+    color:rgba(198,216,240,.55);text-transform:uppercase;
+  }
+  .intro .primary{margin-top:30px;animation:introLine 1.8s .45s ease-out both;letter-spacing:.16em;padding:12px 34px}
+  .intro-tip{
+    margin-top:22px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:12px;letter-spacing:.08em;
+    color:rgba(190,210,236,.5);line-height:1.9;animation:introLine 1.8s .65s ease-out both;
+  }
+  .intro-link{
+    display:inline-block;margin-top:20px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:11.5px;
+    color:rgba(178,198,226,.42);text-decoration:underline;text-underline-offset:4px;cursor:pointer;
+    animation:introLine 1.8s .8s ease-out both;
+  }
+  .intro-link:hover{color:rgba(214,230,248,.72)}
+  @keyframes introLine{from{opacity:0;transform:translateY(10px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+
+  /* 亮起来之后才出现的标题 / 提示 / 错误条 */
+  .title-wrap{opacity:0}
+  body.lit .title-wrap{animation:fadeDown 1.8s 1.9s ease-out both}
+  body:not(.lit-done) .hint{opacity:0;animation:none}
+  body.lit-done .hint{animation:breathe 4.5s ease-in-out infinite}
+  .toast{
+    position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 44px);transform:translateX(-50%);
+    z-index:30;display:none;max-width:min(560px,88vw);padding:9px 16px;border-radius:12px;
+    background:rgba(10,16,28,.86);border:1px solid rgba(255,120,120,.22);
+    font-family:ui-sans-serif,system-ui,sans-serif;font-size:11.5px;line-height:1.75;
+    color:#ffb3b3;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5);
+  }
+  .toast.show{display:block}
   .gate-card{
     width:min(520px,88vw);padding:34px 32px 28px;border-radius:20px;text-align:center;
     background:linear-gradient(180deg,rgba(18,28,48,.92),rgba(10,16,30,.94));
@@ -143,22 +179,14 @@
 <div class="hint">捏合开照片 · 张开手掌散开（彩灯聚成金字） · 握拳收回 · 鼠标拖动转树</div>
 
 <div class="gate" id="gate">
-  <div class="gate-card">
-    <h2>用手势和这棵树互动</h2>
-    <div class="lead">六张照片做成小铃铛，嵌在枝叶里随树旋转。把手放到摄像头前：捏合可以打开照片；张开手掌，整棵树散成满屏粒子，彩灯会聚成金黄色发光的 MERRY CHRISTMAS、每个字母外圈裹着一层红点，六张铃铛飘在屏上、捏哪张都能放大；握拳再把它们收拢回来。</div>
-    <div class="steps">
-      <div class="step"><b>01 指向 · 捏合</b><span>对准铃铛捏合，照片展开</span></div>
-      <div class="step"><b>02 张开手掌</b><span>树散成满屏粒子，彩灯聚成金字</span></div>
-      <div class="step"><b>03 散开时捏铃铛</b><span>六张照片浮在屏上，捏哪张都能放大</span></div>
-      <div class="step"><b>04 握拳</b><span>握拳，粒子重新凝聚成圣诞树</span></div>
-    </div>
-    <div class="btns">
-      <button class="primary" id="btnCam">开启摄像头手势</button>
-      <button class="ghost" id="btnMouse">鼠标模式先看看</button>
-    </div>
-    <div class="err" id="errText"></div>
+  <div class="intro">
+    <div class="intro-line">嗨，有一棵圣诞树送给你</div>
+    <button class="primary" id="btnCam">点击点亮</button>
+    <div class="intro-tip">点亮后把手放进画面：捏合开照片 · 张掌散成金字 · 握拳收回</div>
+    <a class="intro-link" id="btnMouse">没有摄像头？先用鼠标点点看</a>
   </div>
 </div>
+<div class="toast" id="errText"></div>
 
 <!-- ============ 场景：粒子圣诞树 + 照片卡片 ============ -->
 <script>
@@ -840,6 +868,7 @@
   }
 
   function drawSnow(t, dt) {
+    if (LIT < 0.06) return;                    // 点亮之后才开始下雪
     ctx.globalCompositeOperation = 'lighter';
     for (var i = 0; i < SNOW.length; i++) {
       var p = SNOW[i];
@@ -859,8 +888,114 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
+  /* ---------- 开场：地上铺着同心金环，点“点亮”后粒子升起来长成树 ---------- */
+  var LIT = 0, litStart = 0, LIT_MS = 3200;
+  var INTRO = [];
+  (function buildIntro() {
+    // 屏幕空间画同心环：不受相机俯仰影响，永远是一组漂亮的扁椭圆
+    var radii = [0.13, 0.21, 0.29, 0.37, 0.45, 0.53, 0.62, 0.71, 0.80, 0.90, 1.0];
+    for (var r = 0; r < radii.length; r++) {
+      var rf = radii[r];
+      var n = Math.max(26, Math.round(560 * rf));
+      for (var i = 0; i < n; i++) {
+        INTRO.push({
+          rf: rf, a: (i / n) * 6.283 + Math.random() * 0.06,
+          spd: 0.055 + 0.03 * (1 - rf),
+          jr: (Math.random() - 0.5) * 0.030,
+          s: 1.9 + Math.random() * 2.0,
+          al: 40 + Math.random() * 90,
+          dl: (1 - rf) * 0.22 + Math.random() * 0.10,
+          nt: (Math.random() * NEEDLES.length) | 0,
+          tw: Math.random() * 6.283
+        });
+      }
+    }
+  })();
+  var IRX = 0, IRY = 0, ICX = 0, ICY = 0;
+  function introGeom() {
+    ICX = W * 0.5;
+    ICY = H * (W > H ? 0.735 : 0.70);
+    IRX = Math.min(W * 0.45, H * 0.94);
+    IRY = IRX * 0.30;
+  }
+
+  function treeAlpha() {
+    if (LIT <= 0) return 0;
+    var a = (LIT - 0.16) / 0.46;
+    return a <= 0 ? 0 : (a >= 1 ? 1 : a * a * (3 - 2 * a));
+  }
+
+  function drawIntro(t) {
+    if (LIT >= 1) return;
+    introGeom();
+    var fadeOut = LIT > 0.46 ? Math.max(0, 1 - (LIT - 0.46) / 0.34) : 1;
+    var shrink = 1 - 0.12 * LIT;
+    for (var i = 0; i < INTRO.length; i++) {
+      var p = INTRO[i];
+      var a = p.a + t * p.spd * (1 + LIT * 6);
+      var rr = p.rf + p.jr;
+      var x = ICX + Math.cos(a) * rr * IRX * shrink;
+      var y = ICY + Math.sin(a) * rr * IRY * shrink;
+      var rad2 = p.s * (0.75 + 0.5 * p.rf) * K;
+      if (LIT > 0) {
+        var e = (LIT - p.dl) / 0.42;                 // 每颗粒子 0.42 个进度内升到位
+        e = e < 0 ? 0 : (e > 1 ? 1 : e);
+        e = e * e * (3 - 2 * e);
+        if (e > 0) {
+          var nd = NEEDLES[p.nt];
+          var tn = project(nd.x, nd.y, nd.z);
+          if (tn) {
+            // 走一段弧线：先往外鼓一点、往上飘，再落进自己的枝头
+            var mx = (x + tn.x) * 0.5 + Math.cos(a) * 46 * K;
+            var my = (y + tn.y) * 0.5 - p.al * K * (1 - e * 0.35);
+            var u = 1 - e;
+            x = u * u * x + 2 * u * e * mx + e * e * tn.x;
+            y = u * u * y + 2 * u * e * my + e * e * tn.y;
+            rad2 = lerp(rad2, nd.r * tn.f * 0.9, e);
+          }
+        }
+      }
+      var fade = 0.55 + 0.45 * p.rf;                 // 内圈亮、外圈淡
+      var twk = 0.74 + 0.26 * Math.sin(t * 1.6 + p.tw);
+      var flyDim = 1;
+      if (LIT > 0 && e > 0) flyDim = 0.34 + 0.66 * e * e;   // 飞行途中压暗，落位才亮起来
+      pbAdd(4, pbB(fade * fadeOut * twk * flyDim), x, y, rad2);
+    }
+    pbFlush(1);
+  }
+
+  // 环心那颗小星火
+  function drawIntroSpark(t) {
+    if (LIT > 0.45) return;
+    introGeom();
+    var k = 1 - LIT / 0.45;
+    var s = 34 * K * (0.85 + 0.15 * Math.sin(t * 2.2));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.9 * k * (0.75 + 0.25 * Math.sin(t * 3.1));
+    ctx.drawImage(SP.warm, ICX - s, ICY - s, s * 2, s * 2);
+    ctx.restore();
+  }
+
+  window.__lightScene = function (instant) {
+    if (litStart) return;
+    litStart = performance.now() || Date.now();
+    if (instant) { litStart -= LIT_MS + 1; LIT = 1; }
+    document.body.classList.add('lit');
+    var g = document.getElementById('gate');
+    if (g) g.classList.add('hide');
+  };
+  (function bindIntro() {
+    var b = document.getElementById('btnCam');
+    if (b) b.addEventListener('click', function () { window.__lightScene(); });
+    var m = document.getElementById('btnMouse');
+    if (m) m.addEventListener('click', function (e) { e.preventDefault(); window.__lightScene(); });
+  })();
+
   function drawTree(t) {
     var be = easeBurst();
+    var ta = treeAlpha();
+    if (ta <= 0.002) return;                    // 还没点亮，先只显示地上的光环
     var sr = Math.sin(cam.rot), cr = Math.cos(cam.rot);
     var i, p;
     ctx.globalCompositeOperation = 'source-over';
@@ -890,7 +1025,7 @@
         pbAdd(p.bi, pbB(alpha), px, py, rad);
         return;
       }
-      ctx.globalAlpha = Math.min(1, alpha * depth);
+      ctx.globalAlpha = Math.min(1, alpha * depth * ta);
       ctx.drawImage(sp, px - rad, py - rad, rad * 2, rad * 2);
     }
 
@@ -914,7 +1049,7 @@
       });
       for (i = 0; i < list.length; i++) {
         p = list[i];
-        if (p.bauble) { drawBauble(p.bauble, 1); continue; }
+        if (p.bauble) { drawBauble(p.bauble, ta); continue; }
         drawPart(p);
       }
     }
@@ -934,7 +1069,7 @@
     if (be > 0.001) {
       for (var b2 = 0; b2 < CARDS.length; b2++) {
         if (CARDS[b2].open > 0.02) continue;
-        drawBauble(CARDS[b2], 1);
+        drawBauble(CARDS[b2], ta);
       }
     }
   }
@@ -955,6 +1090,7 @@
     var s = base * (1 - 0.58 * be);
     var pulse = 0.82 + 0.18 * Math.sin(t * 2.1);
     pulse *= 1 - 0.18 * be;
+    pulse *= treeAlpha();                 // 点亮之前星星不出现
     ctx.globalCompositeOperation = 'lighter';
 
     var g = ctx.createRadialGradient(px2, py2, 0, px2, py2, s * 3.4);
@@ -1530,6 +1666,9 @@
     setBurst: function (v) { setBurst(v); },
     isBurst: function () { return burstTarget > 0.5; },
     burstAmount: function () { return burstT; },
+    light: function () { window.__lightScene(); },
+    isLit: function () { return LIT >= 1; },
+    litAmount: function () { return LIT; },
     cam: function () { return { rot: cam.rot, tilt: cam.tilt, zoom: cam.zoom }; },
     cardPos: function (i) {
       var g = baubleGeom(CARDS[i]);
@@ -1592,6 +1731,14 @@
 
     ctx.clearRect(0, 0, W, H);
     drawBackground(t);
+
+    if (litStart) {
+      LIT = Math.min(1, (now - litStart) / LIT_MS);
+      if (LIT >= 1) document.body.classList.add('lit-done');
+    }
+    if (window.__litHold != null) LIT = window.__litHold;   // 调试：定格在某一点亮进度
+    drawIntro(t);
+    drawIntroSpark(t);
 
     drawSnow(t, dt);
     drawTree(t);
@@ -1691,11 +1838,13 @@
     } catch (e) { }
   }, 1100);
 
-  // 供手势模块更新按钮状态
+  // 供手势模块更新按钮状态：开场还没点亮时不要收掉开场画面
   window.__gateHide = function () {
+    if (!litStart) return;
     var g = document.getElementById('gate');
     if (g) g.classList.add('hide');
   };
+  window.__lightScene = window.__lightScene || function () { };
 })();
 </script>
 
@@ -2132,6 +2281,8 @@ function handleResult(res) {
   else { smoothX += (sx - smoothX) * 0.45; smoothY += (sy - smoothY) * 0.45; }
 
   S.setAim(smoothX, smoothY, true);
+  // 开场还在等“点击点亮”时，手一伸进画面就自动点亮，手势从第一秒就能用
+  if (window.__lightScene && !S.isLit()) window.__lightScene();
 
   // 手掌 / 拳头
   const { open: openN, curl: curlN } = handOpenness(lm);
@@ -2233,13 +2384,15 @@ function drawPreview() {
 const btnMouse = document.getElementById('btnMouse');
 if (btnMouse) {
   btnMouse.addEventListener('click', () => {
-    window.__gateHide();
+    if (window.__lightScene) window.__lightScene();
+    else window.__gateHide();
   });
 }
 
-// 调试/演示参数：?nogate=1 跳过启动页；?open=N 直接展开第 N 张；?debug=1 打开手势注入
+// 调试/演示参数：?nogate=1 跳过开场；?open=N 直接展开第 N 张；?debug=1 打开手势注入
 const qs = new URLSearchParams(location.search);
 if (qs.get('nogate') === '1' || qs.get('open')) {
+  if (window.__lightScene) window.__lightScene(true);
   const g = document.getElementById('gate');
   if (g) { g.classList.add('hide'); g.style.display = 'none'; }
 }
