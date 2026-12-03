@@ -1281,28 +1281,6 @@ async function probeSize(url) {
   } catch (e) { return 0; }
 }
 
-// 单分片：带断点续传，中途卡住自动接着下
-async function fetchPart(url, start, end, buf, onBytes) {
-  const len = end - start + 1;
-  let off = 0;
-  for (let attempt = 0; attempt < 4 && off < len; attempt++) {
-    const res = await fetch(url, { headers: { Range: 'bytes=' + (start + off) + '-' + end }, cache: 'no-cache' });
-    if (res.status !== 206 && res.status !== 200) throw new Error('HTTP ' + res.status);
-    if (res.status === 200 && off > 0) throw new Error('不支持续传');
-    const reader = res.body.getReader();
-    for (; ;) {
-      const r = await readWithWatchdog(reader, 20000);
-      if (r.done) break;
-      const take = Math.min(r.value.length, len - off);
-      buf.set(r.value.subarray(0, take), off);
-      off += take;
-      onBytes(r.value.length);
-      if (off >= len) { try { reader.cancel(); } catch (e) { } break; }
-    }
-  }
-  if (off < len) throw new Error('分片不完整');
-}
-
 function progressReporter(total) {
   let got = 0, nextReport = 0;
   const t0 = performance.now();
@@ -1318,47 +1296,32 @@ function progressReporter(total) {
   };
 }
 
+// 单流下载，带断点续传：中途卡住就接着下，不会从头再来
 async function downloadModel(url) {
   const size = await probeSize(url);
   const total = size > 1000000 ? size : MODEL_BYTES;
   const rep = progressReporter(total);
-
-  if (size > 1000000) {
-    // 4 路并发 Range：单条 GitHub 连接很慢，并发能快数倍
-    const N = 4, part = Math.ceil(size / N);
-    const bufs = [], jobs = [];
-    for (let i = 0; i < N; i++) {
-      const s = i * part, e = Math.min(size - 1, s + part - 1);
-      const buf = new Uint8Array(e - s + 1);
-      bufs.push(buf);
-      jobs.push(fetchPart(url, s, e, buf, rep.add));
-    }
-    await Promise.all(jobs);
-    const out = new Uint8Array(size);
-    let o = 0;
-    for (const b of bufs) { out.set(b, o); o += b.length; }
-    return out;
-  }
-
-  // 回退：单流（服务器不支持 Range 时）
-  const res = await fetch(url, { cache: 'no-cache' });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const reader = res.body.getReader();
-  const chunks = [];
+  const out = new Uint8Array(total);
   let got = 0;
-  for (; ;) {
-    const r = await readWithWatchdog(reader, 25000);
-    if (r.done) break;
-    chunks.push(r.value);
-    got += r.value.length;
-    rep.add(r.value.length);
-    if (got >= total) break;
+
+  for (let attempt = 0; attempt < 5 && got < total; attempt++) {
+    const headers = (got > 0 && size > 0) ? { Range: 'bytes=' + got + '-' } : {};
+    const res = await fetch(url, { headers: headers, cache: 'no-cache' });
+    if (res.status !== 200 && res.status !== 206) throw new Error('HTTP ' + res.status);
+    if (got > 0 && res.status === 200) got = 0;      // 服务器不支持续传，只能重来
+    const reader = res.body.getReader();
+    for (; ;) {
+      const r = await readWithWatchdog(reader, 20000);
+      if (r.done) break;
+      const take = Math.min(r.value.length, total - got);
+      out.set(r.value.subarray(0, take), got);
+      got += take;
+      rep.add(r.value.length);
+      if (got >= total) { try { reader.cancel(); } catch (e) { } break; }
+    }
   }
   if (got < 1000000) throw new Error('模型文件不完整');
-  const out = new Uint8Array(got);
-  let off = 0;
-  for (const ch of chunks) { out.set(ch, off); off += ch.length; }
-  return out;
+  return out.subarray(0, got);
 }
 
 async function grabModel() {
