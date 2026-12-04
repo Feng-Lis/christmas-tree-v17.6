@@ -543,6 +543,147 @@
     }
   })();
 
+  /* ---------- 树下的礼物盒 ---------- */
+  var GIFT_SCHEMES = [
+    { body: '#c8352f', dark: '#93201c', light: '#e6554b', rib: '#ffd76a', ribD: '#d9a52c' },
+    { body: '#1f7a4e', dark: '#115236', light: '#319d65', rib: '#ff6f5e', ribD: '#c4473b' },
+    { body: '#efe2c8', dark: '#c7b48f', light: '#fff8ea', rib: '#c8352f', ribD: '#96211d' },
+    { body: '#2d4a86', dark: '#1c305c', light: '#4769aa', rib: '#d6e6ff', ribD: '#9ab6de' },
+    { body: '#b8892f', dark: '#88621b', light: '#ddaf4c', rib: '#fff3cf', ribD: '#d6bd80' }
+  ];
+  var GIFTS = [];
+  (function buildGifts() {
+    var n = 8;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.283 + 0.20 + Math.random() * 0.16;
+      var rr = TREE_R * (1.24 + Math.random() * 0.46);
+      GIFTS.push({
+        x: Math.cos(a) * rr, z: Math.sin(a) * rr,
+        y: TREE_H / 2 + 10 + Math.random() * 16,
+        size: 46 + Math.random() * 26,
+        sch: (Math.random() * GIFT_SCHEMES.length) | 0,
+        bob: Math.random() * 6.283,
+        phase: Math.random() * 6.283
+      });
+    }
+  })();
+
+  // 散开后礼物的落点：正好卡在六张照片的空隙里，别压到字
+  function giftSlot(i) {
+    var P = [[0.11, 0.515], [0.89, 0.515], [0.50, 0.588], [0.11, 0.668],
+             [0.89, 0.668], [0.50, 0.742], [0.12, 0.820], [0.88, 0.820]];
+    var Ls = [[0.062, 0.552], [0.938, 0.552], [0.35, 0.592], [0.65, 0.592],
+              [0.062, 0.800], [0.938, 0.800], [0.35, 0.908], [0.65, 0.908]];
+    return (H > W * 1.06 ? P : Ls)[i % 8];
+  }
+
+  // 一个盒子：底边中点落在 (sx, sy)，s 是宽度
+  function drawGift(sx, sy, s, si, al, rot, shAl, glow) {
+    if (s < 3 || al <= 0.004) return;
+    var sch = GIFT_SCHEMES[si % GIFT_SCHEMES.length];
+    var h = s * 0.74, dx = s * 0.30, dy = s * 0.21, hw = s * 0.5;
+    var rw = Math.max(1, s * 0.105);
+    if (glow > 0.01) {
+      // 一层暖光，让它和满屏发光粒子待在同一个画面里
+      var gs = s * 2.0;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = al * glow * 0.30;
+      ctx.drawImage(SP.warm, sx - s * 0.55 - gs * 0.5, sy - h * 0.55 - gs * 0.5, gs, gs);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = al;
+    ctx.translate(sx, sy);
+    if (rot) ctx.rotate(rot);
+    if (shAl > 0.01) {
+      ctx.globalAlpha = al * shAl;
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(dx * 0.45, 0, hw * 1.06, s * 0.12, 0, 0, 6.2832);
+      ctx.fill();
+      ctx.globalAlpha = al;
+    }
+    // 右侧面
+    ctx.fillStyle = sch.dark;
+    ctx.beginPath();
+    ctx.moveTo(hw, -h); ctx.lineTo(hw + dx, -h - dy);
+    ctx.lineTo(hw + dx, -dy); ctx.lineTo(hw, 0);
+    ctx.closePath(); ctx.fill();
+    // 正面
+    ctx.fillStyle = sch.body;
+    ctx.beginPath();
+    ctx.moveTo(-hw, -h); ctx.lineTo(hw, -h); ctx.lineTo(hw, 0); ctx.lineTo(-hw, 0);
+    ctx.closePath(); ctx.fill();
+    // 顶面
+    ctx.fillStyle = sch.light;
+    ctx.beginPath();
+    ctx.moveTo(-hw, -h); ctx.lineTo(hw, -h);
+    ctx.lineTo(hw + dx, -h - dy); ctx.lineTo(-hw + dx, -h - dy);
+    ctx.closePath(); ctx.fill();
+    // 缎带（正面十字）
+    ctx.fillStyle = sch.rib;
+    ctx.fillRect(-rw, -h, rw * 2, h);
+    ctx.fillRect(-hw, -h * 0.58, s, h * 0.145);
+    // 缎带（顶面，只沿一条走，不然盖满整个顶面）
+    ctx.beginPath();
+    ctx.moveTo(-rw, -h); ctx.lineTo(rw, -h);
+    ctx.lineTo(rw + dx, -h - dy); ctx.lineTo(-rw + dx, -h - dy);
+    ctx.closePath(); ctx.fill();
+    // 蝴蝶结：两片向上左右张开
+    var bx = dx * 0.30, by = -h - dy * 0.30 + s * 0.012;
+    ctx.fillStyle = sch.rib;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.bezierCurveTo(bx - s * 0.24, by - s * 0.20, bx - s * 0.21, by + s * 0.03, bx - s * 0.04, by + s * 0.02);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.bezierCurveTo(bx + s * 0.24, by - s * 0.20, bx + s * 0.21, by + s * 0.03, bx + s * 0.04, by + s * 0.02);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = sch.ribD;
+    ctx.beginPath(); ctx.arc(bx, by, s * 0.034, 0, 6.2832); ctx.fill();
+    // 顶棱高光
+    ctx.globalAlpha = al * 0.30;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = Math.max(1, s * 0.022);
+    ctx.beginPath();
+    ctx.moveTo(-hw + dx, -h - dy); ctx.lineTo(hw + dx, -h - dy);
+    ctx.stroke();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+
+  // 散开态：礼物从树脚升起来，穿插在照片之间轻轻浮动
+  function drawGifts(t, be, ta) {
+    if (ta <= 0.004) return;
+    for (var i = 0; i < GIFTS.length; i++) {
+      var g = GIFTS[i];
+      var q = project(g.x, g.y, g.z);
+      if (!q) continue;
+      var sw = g.size * q.f * (0.55 + 0.45 * ta);
+      var sx = q.x, sy = q.y, rot = 0, shAl = ta, glow = 0.25;
+      if (be > 0.001) {
+        var sl = giftSlot(i);
+        var tsw = Math.min(W * 0.062, H * 0.066) * (0.86 + 0.28 * ((i * 0.37) % 1));
+        var tx = sl[0] * W + Math.sin(t * 0.52 + g.bob) * 16;
+        var ty = sl[1] * H + Math.cos(t * 0.44 + g.bob * 1.4) * 13;
+        sx = lerp(q.x, tx, be);
+        sy = lerp(q.y, ty, be) - Math.sin(be * Math.PI) * 48;
+        sw = lerp(sw, tsw, be);
+        rot = Math.sin(t * 0.5 + g.phase) * 0.055 * be;
+        shAl = ta * (1 - be);
+        glow = 0.25 + 0.85 * be;
+      }
+      // 窄屏时把跑出画面的盒子拉回来一点，别被切掉
+      var pad = sw * 0.62;
+      if (sx < pad) sx = pad;
+      if (sx > W - pad) sx = W - pad;
+      drawGift(sx, sy, sw, g.sch, ta, rot, shAl, glow);
+    }
+  }
+
   (function loadPhotos() {
     for (var i = 0; i < CARDS.length; i++) {
       (function (card, src) {
@@ -1428,6 +1569,10 @@
         // 深度用到球的前表面（不是球心），只让真正更靠前的枝叶盖住球边
         list.push({ bauble: CARDS[c], x: CARDS[c].x, y: CARDS[c].y, z: CARDS[c].z, bias: CARDS[c].w * 0.78 });
       }
+      // 树脚的礼物盒也进同一套排序：前面的挡住树根，后面的被枝叶遮一点
+      for (var gt = 0; gt < GIFTS.length; gt++) {
+        list.push({ gift: GIFTS[gt], x: GIFTS[gt].x, y: GIFTS[gt].y, z: GIFTS[gt].z });
+      }
       list.sort(function (a, b) {
         var za = (a.x * sr + a.z * cr) + (a.bias || 0);
         var zb = (b.x * sr + b.z * cr) + (b.bias || 0);
@@ -1436,6 +1581,11 @@
       for (i = 0; i < list.length; i++) {
         p = list[i];
         if (p.bauble) { drawBauble(p.bauble, ta); continue; }
+        if (p.gift) {
+          var gq = project(p.gift.x, p.gift.y, p.gift.z);
+          if (gq) drawGift(gq.x, gq.y, p.gift.size * gq.f * (0.55 + 0.45 * ta), p.gift.sch, ta, 0, ta, 0.25);
+          continue;
+        }
         drawPart(p);
       }
     }
@@ -1453,6 +1603,7 @@
 
     // 散开时铃铛浮在粒子场上方，六张均匀分布、随时可捏
     if (be > 0.001) {
+      drawGifts(t, be, ta);
       for (var b2 = 0; b2 < CARDS.length; b2++) {
         if (CARDS[b2].open > 0.02) continue;
         drawBauble(CARDS[b2], ta);
