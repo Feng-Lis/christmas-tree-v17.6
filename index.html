@@ -545,23 +545,30 @@
 
   /* ---------- 树下的礼物盒 ---------- */
   var GIFT_SCHEMES = [
-    { body: '#c8352f', dark: '#93201c', light: '#e6554b', rib: '#ffd76a', ribD: '#d9a52c' },
-    { body: '#1f7a4e', dark: '#115236', light: '#319d65', rib: '#ff6f5e', ribD: '#c4473b' },
-    { body: '#efe2c8', dark: '#c7b48f', light: '#fff8ea', rib: '#c8352f', ribD: '#96211d' },
-    { body: '#2d4a86', dark: '#1c305c', light: '#4769aa', rib: '#d6e6ff', ribD: '#9ab6de' },
-    { body: '#b8892f', dark: '#88621b', light: '#ddaf4c', rib: '#fff3cf', ribD: '#d6bd80' }
+    { body: '#cf3a30', hi: '#e2564a', lo: '#8c1c16', dark: '#a5231d', dark2: '#74150f',
+      rib: '#ffd66a', ribHi: '#fff6d2', ribLo: '#bf8a22' },
+    { body: '#1f7d50', hi: '#2ea267', lo: '#0f4f2e', dark: '#156038', dark2: '#0b4023',
+      rib: '#ff7a66', ribHi: '#ffc4b8', ribLo: '#bd4136' },
+    { body: '#efe3cb', hi: '#fffbf2', lo: '#bda680', dark: '#b09a79', dark2: '#8d7a5e',
+      rib: '#c9342c', ribHi: '#f07468', ribLo: '#8d1a15' },
+    { body: '#33538f', hi: '#4a6db0', lo: '#1a2e59', dark: '#223c6c', dark2: '#132345',
+      rib: '#dfeaff', ribHi: '#ffffff', ribLo: '#9db7dc' },
+    { body: '#c1922f', hi: '#dcb253', lo: '#86631a', dark: '#966f1f', dark2: '#6a4d14',
+      rib: '#fff4d2', ribHi: '#ffffff', ribLo: '#c9ac74' }
   ];
   var GIFTS = [];
   (function buildGifts() {
     var n = 8;
     for (var i = 0; i < n; i++) {
       var a = (i / n) * 6.283 + 0.20 + Math.random() * 0.16;
-      var rr = TREE_R * (1.24 + Math.random() * 0.46);
+      // 竖屏树本身就占满宽度，礼物收窄一圈并缩小，免得被切掉半个
+      var port = (window.innerWidth || 1200) < 620;
+      var rr = TREE_R * (port ? (0.82 + Math.random() * 0.36) : (1.10 + Math.random() * 0.42));
       GIFTS.push({
         x: Math.cos(a) * rr, z: Math.sin(a) * rr,
-        y: TREE_H / 2 + 10 + Math.random() * 16,
-        size: 46 + Math.random() * 26,
-        sch: (Math.random() * GIFT_SCHEMES.length) | 0,
+        y: TREE_H / 2 + 2 + Math.random() * 13,
+        size: (port ? 34 : 46) + Math.random() * (port ? 16 : 26),
+        sch: i % GIFT_SCHEMES.length,   // 八盒五色轮着来，红绿米蓝金都有，不撞成一色
         bob: Math.random() * 6.283,
         phase: Math.random() * 6.283
       });
@@ -577,12 +584,161 @@
     return (H > W * 1.06 ? P : Ls)[i % 8];
   }
 
-  // 一个盒子：底边中点落在 (sx, sy)，s 是宽度
+  // 每个配色的盒子预渲染成一张带明暗、缎带、蝴蝶结的贴图，一次画好几万次也不掉帧
+  var GIFT_SPR = [], GIFT_Q = 2.6, GIFT_OX = 202, GIFT_OY = 316, GIFT_CW = 424, GIFT_CH = 382;
+  (function buildGiftSprites() {
+    for (var k = 0; k < GIFT_SCHEMES.length; k++) {
+      var sch = GIFT_SCHEMES[k];
+      var c = document.createElement('canvas');
+      c.width = GIFT_CW; c.height = GIFT_CH;
+      var x = c.getContext('2d');
+      x.translate(GIFT_OX, GIFT_OY);
+      x.scale(GIFT_Q, GIFT_Q);
+      var s = 100, h = 72, dx = 30, dy = 22, hw = 50, rw = 10.5;
+
+      // 顶面（后亮前暗）
+      var gt = x.createLinearGradient(0, -h - dy, 0, -h);
+      gt.addColorStop(0, sch.hi);
+      gt.addColorStop(1, sch.body);
+      x.fillStyle = gt;
+      x.beginPath();
+      x.moveTo(-hw, -h); x.lineTo(hw, -h); x.lineTo(hw + dx, -h - dy); x.lineTo(-hw + dx, -h - dy);
+      x.closePath(); x.fill();
+
+      // 右侧面
+      var gs = x.createLinearGradient(hw, 0, hw + dx, -dy);
+      gs.addColorStop(0, sch.dark);
+      gs.addColorStop(1, sch.dark2);
+      x.fillStyle = gs;
+      x.beginPath();
+      x.moveTo(hw, -h); x.lineTo(hw + dx, -h - dy); x.lineTo(hw + dx, -dy); x.lineTo(hw, 0);
+      x.closePath(); x.fill();
+
+      // 正面（上亮下沉）
+      var gf = x.createLinearGradient(0, -h, 0, 0);
+      gf.addColorStop(0, sch.hi);
+      gf.addColorStop(0.38, sch.body);
+      gf.addColorStop(1, sch.lo);
+      x.fillStyle = gf;
+      x.beginPath();
+      x.moveTo(-hw, -h); x.lineTo(hw, -h); x.lineTo(hw, 0); x.lineTo(-hw, 0);
+      x.closePath(); x.fill();
+
+      // 正面斜向缎面高光，纸盒才有一点反光质感
+      var gsheen = x.createLinearGradient(-hw, -h, hw * 0.6, 0);
+      gsheen.addColorStop(0, 'rgba(255,255,255,0.20)');
+      gsheen.addColorStop(0.30, 'rgba(255,255,255,0.05)');
+      gsheen.addColorStop(0.55, 'rgba(255,255,255,0)');
+      gsheen.addColorStop(1, 'rgba(0,0,0,0.14)');
+      x.fillStyle = gsheen;
+      x.fillRect(-hw, -h, s, h);
+
+      // 正面竖向缎带
+      var gv = x.createLinearGradient(-rw, 0, rw, 0);
+      gv.addColorStop(0, sch.ribLo);
+      gv.addColorStop(0.32, sch.ribHi);
+      gv.addColorStop(0.72, sch.rib);
+      gv.addColorStop(1, sch.ribLo);
+      x.fillStyle = gv;
+      x.fillRect(-rw, -h, rw * 2, h);
+
+      // 正面横向缎带 + 上亮下暗的柔光
+      x.fillStyle = sch.rib;
+      x.fillRect(-hw, -h * 0.58, s, h * 0.132);
+      var gh = x.createLinearGradient(0, -h * 0.58, 0, -h * 0.58 + h * 0.132);
+      gh.addColorStop(0, 'rgba(255,255,255,0.34)');
+      gh.addColorStop(0.55, 'rgba(255,255,255,0.02)');
+      gh.addColorStop(1, 'rgba(0,0,0,0.20)');
+      x.fillStyle = gh;
+      x.fillRect(-hw, -h * 0.58, s, h * 0.132);
+
+      // 顶面缎带（顺着正面竖带往深处去）
+      var gtv = x.createLinearGradient(-rw, -h, rw + dx, -h - dy);
+      gtv.addColorStop(0, sch.ribLo);
+      gtv.addColorStop(0.42, sch.ribHi);
+      gtv.addColorStop(1, sch.rib);
+      x.fillStyle = gtv;
+      x.beginPath();
+      x.moveTo(-rw, -h); x.lineTo(rw, -h);
+      x.lineTo(rw + dx, -h - dy); x.lineTo(-rw + dx, -h - dy);
+      x.closePath(); x.fill();
+
+      // 棱线：顶棱高光、右棱暗线、底边压暗
+      x.strokeStyle = 'rgba(255,255,255,0.30)';
+      x.lineWidth = 0.9;
+      x.beginPath(); x.moveTo(-hw + dx, -h - dy); x.lineTo(hw + dx, -h - dy); x.stroke();
+      x.strokeStyle = 'rgba(255,255,255,0.16)';
+      x.beginPath(); x.moveTo(-hw, -h); x.lineTo(hw, -h); x.stroke();
+      x.strokeStyle = 'rgba(0,0,0,0.26)';
+      x.lineWidth = 0.8;
+      x.beginPath(); x.moveTo(hw, -h); x.lineTo(hw, 0); x.stroke();
+      var gb2 = x.createLinearGradient(0, -6, 0, 0);
+      gb2.addColorStop(0, 'rgba(0,0,0,0)');
+      gb2.addColorStop(1, 'rgba(0,0,0,0.30)');
+      x.fillStyle = gb2;
+      x.fillRect(-hw, -6, s, 6);
+
+      // 蝴蝶结：两片带弧的立体环 + 结 + 两条飘带
+      var bx = dx * 0.30, by = -h - dy * 0.30 - 2;
+      // 结下面的软阴影，让蝴蝶结"坐"在盒盖上而不是飘着
+      x.save();
+      x.globalAlpha = 0.30;
+      x.fillStyle = '#000000';
+      x.beginPath(); x.ellipse(bx + 2, by + 7, 30, 7.5, 0, 0, 6.2832); x.fill();
+      x.restore();
+      for (var d = -1; d <= 1; d += 2) {
+        // 环：上缘外翻、下缘收进结心，中间开个洞才有立体感
+        x.beginPath();
+        x.moveTo(bx + d * 2, by + 1);
+        x.bezierCurveTo(bx + d * 40, by - 33, bx + d * 44, by + 9, bx + d * 5, by + 6);
+        x.bezierCurveTo(bx + d * 26, by + 6, bx + d * 26, by - 15, bx + d * 2, by + 1);
+        x.closePath();
+        var gl = x.createLinearGradient(bx + d * 6, by - 26, bx + d * 32, by + 6);
+        gl.addColorStop(0, sch.ribHi);
+        gl.addColorStop(0.38, sch.ribHi);
+        gl.addColorStop(0.80, sch.rib);
+        gl.addColorStop(1, sch.ribLo);
+        x.fillStyle = gl;
+        x.fill();
+        x.strokeStyle = 'rgba(0,0,0,0.22)';
+        x.lineWidth = 0.7;
+        x.stroke();
+        // 环内侧一点高光，缎面反光
+        x.strokeStyle = 'rgba(255,255,255,0.42)';
+        x.lineWidth = 0.8;
+        x.beginPath();
+        x.moveTo(bx + d * 8, by - 12);
+        x.quadraticCurveTo(bx + d * 22, by - 20, bx + d * 30, by - 6);
+        x.stroke();
+      }
+      // 飘带（一长一短，末端剪个斜角）
+      x.fillStyle = sch.ribLo;
+      x.beginPath();
+      x.moveTo(bx - 4, by + 5); x.lineTo(bx - 16, by + 21); x.lineTo(bx - 22, by + 15); x.lineTo(bx - 7, by + 2);
+      x.closePath(); x.fill();
+      x.beginPath();
+      x.moveTo(bx + 4, by + 5); x.lineTo(bx + 15, by + 22); x.lineTo(bx + 21, by + 16); x.lineTo(bx + 7, by + 2);
+      x.closePath(); x.fill();
+      // 结
+      var gk = x.createRadialGradient(bx - 2.4, by - 3.4, 0.8, bx, by + 2, 9.2);
+      gk.addColorStop(0, sch.ribHi);
+      gk.addColorStop(0.6, sch.rib);
+      gk.addColorStop(1, sch.ribLo);
+      x.fillStyle = gk;
+      x.beginPath(); x.ellipse(bx, by + 2, 6.6, 6.0, 0, 0, 6.2832); x.fill();
+      x.strokeStyle = 'rgba(0,0,0,0.20)';
+      x.lineWidth = 0.6;
+      x.stroke();
+
+      GIFT_SPR.push(c);
+    }
+  })();
+
+  // 一个盒子：底边中点落在 (sx, sy)，s 是盒宽
   function drawGift(sx, sy, s, si, al, rot, shAl, glow) {
     if (s < 3 || al <= 0.004) return;
-    var sch = GIFT_SCHEMES[si % GIFT_SCHEMES.length];
-    var h = s * 0.74, dx = s * 0.30, dy = s * 0.21, hw = s * 0.5;
-    var rw = Math.max(1, s * 0.105);
+    var h = s * 0.72;
+    var spr = GIFT_SPR[si % GIFT_SPR.length];
     if (glow > 0.01) {
       // 一层暖光，让它和满屏发光粒子待在同一个画面里
       var gs = s * 2.0;
@@ -594,63 +750,19 @@
     }
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = al;
     ctx.translate(sx, sy);
     if (rot) ctx.rotate(rot);
     if (shAl > 0.01) {
-      ctx.globalAlpha = al * shAl;
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
-      ctx.beginPath();
-      ctx.ellipse(dx * 0.45, 0, hw * 1.06, s * 0.12, 0, 0, 6.2832);
-      ctx.fill();
-      ctx.globalAlpha = al;
+      // 落地投影：两层软椭圆，别用硬边
+      ctx.globalAlpha = al * shAl * 0.34;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath(); ctx.ellipse(s * 0.16, 0, s * 0.60, s * 0.155, 0, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = al * shAl * 0.26;
+      ctx.beginPath(); ctx.ellipse(s * 0.16, 0, s * 0.40, s * 0.10, 0, 0, 6.2832); ctx.fill();
     }
-    // 右侧面
-    ctx.fillStyle = sch.dark;
-    ctx.beginPath();
-    ctx.moveTo(hw, -h); ctx.lineTo(hw + dx, -h - dy);
-    ctx.lineTo(hw + dx, -dy); ctx.lineTo(hw, 0);
-    ctx.closePath(); ctx.fill();
-    // 正面
-    ctx.fillStyle = sch.body;
-    ctx.beginPath();
-    ctx.moveTo(-hw, -h); ctx.lineTo(hw, -h); ctx.lineTo(hw, 0); ctx.lineTo(-hw, 0);
-    ctx.closePath(); ctx.fill();
-    // 顶面
-    ctx.fillStyle = sch.light;
-    ctx.beginPath();
-    ctx.moveTo(-hw, -h); ctx.lineTo(hw, -h);
-    ctx.lineTo(hw + dx, -h - dy); ctx.lineTo(-hw + dx, -h - dy);
-    ctx.closePath(); ctx.fill();
-    // 缎带（正面十字）
-    ctx.fillStyle = sch.rib;
-    ctx.fillRect(-rw, -h, rw * 2, h);
-    ctx.fillRect(-hw, -h * 0.58, s, h * 0.145);
-    // 缎带（顶面，只沿一条走，不然盖满整个顶面）
-    ctx.beginPath();
-    ctx.moveTo(-rw, -h); ctx.lineTo(rw, -h);
-    ctx.lineTo(rw + dx, -h - dy); ctx.lineTo(-rw + dx, -h - dy);
-    ctx.closePath(); ctx.fill();
-    // 蝴蝶结：两片向上左右张开
-    var bx = dx * 0.30, by = -h - dy * 0.30 + s * 0.012;
-    ctx.fillStyle = sch.rib;
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.bezierCurveTo(bx - s * 0.24, by - s * 0.20, bx - s * 0.21, by + s * 0.03, bx - s * 0.04, by + s * 0.02);
-    ctx.closePath(); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(bx, by);
-    ctx.bezierCurveTo(bx + s * 0.24, by - s * 0.20, bx + s * 0.21, by + s * 0.03, bx + s * 0.04, by + s * 0.02);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = sch.ribD;
-    ctx.beginPath(); ctx.arc(bx, by, s * 0.034, 0, 6.2832); ctx.fill();
-    // 顶棱高光
-    ctx.globalAlpha = al * 0.30;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1, s * 0.022);
-    ctx.beginPath();
-    ctx.moveTo(-hw + dx, -h - dy); ctx.lineTo(hw + dx, -h - dy);
-    ctx.stroke();
+    ctx.globalAlpha = al;
+    var f = s / (100 * GIFT_Q);
+    ctx.drawImage(spr, -GIFT_OX * f, -GIFT_OY * f, GIFT_CW * f, GIFT_CH * f);
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -666,7 +778,7 @@
       var sx = q.x, sy = q.y, rot = 0, shAl = ta, glow = 0.25;
       if (be > 0.001) {
         var sl = giftSlot(i);
-        var tsw = Math.min(W * 0.062, H * 0.066) * (0.86 + 0.28 * ((i * 0.37) % 1));
+        var tsw = Math.min(W * 0.074, H * 0.074) * (0.86 + 0.28 * ((i * 0.37) % 1));
         var tx = sl[0] * W + Math.sin(t * 0.52 + g.bob) * 16;
         var ty = sl[1] * H + Math.cos(t * 0.44 + g.bob * 1.4) * 13;
         sx = lerp(q.x, tx, be);
@@ -1541,13 +1653,14 @@
       if (rad < 0.5 || rad > 160) return;
       var sp = p.sp, px = q.x, py = q.y;
       if (be > 0.001) {
-        // 其余枝叶飘成满屏粒子（以绿色为主，掺一点彩灯色）
-        var tx = p.sx * W + Math.sin(t * 0.5 + p.sph) * 18;
-        var ty = p.sy * H + Math.cos(t * 0.42 + p.sph) * 15;
+        // 其余枝叶飘成满屏粒子（以绿色为主，掺一点彩灯色），沿各自半径呼吸
+        var br = Math.sin(t * 0.42 + p.sph);
+        var tx = p.sx * W + (p.sdx || 0) * br;
+        var ty = p.sy * H + (p.sdy || 0) * br;
         px = lerp(px, tx, be);
         py = lerp(py, ty, be);
         rad = lerp(rad, p.sr * K, be);
-        alpha *= (0.55 + 0.45 * be) * depth;        // 刚散开时压低一点，密集区不会堆成一片白
+        alpha *= (0.55 + 0.45 * be) * depth * (p.sfa || 1);        // 刚散开时压低一点，密集区不会堆成一片白
         // 散开态走批量填充，一次 fill 画几百颗
         pbAdd(p.bi, pbB(alpha), px, py, rad);
         return;
@@ -2041,9 +2154,20 @@
     for (var i = 0; i < all.length; i++) {
       var p = all[i];
       if (!renew && p.sx !== undefined) continue;
-      p.sx = 0.02 + Math.random() * 0.96;         // 自由漂浮的屏幕比例位置
-      p.sy = 0.02 + Math.random() * 0.96;
-      p.sr = 2.3 + Math.random() * 4.8;           // 散开后的粒子屏幕半径
+      // 以圣诞树为中心，一圈圈向外辐射成球形（不是铺满屏幕的矩形）
+      var ang = Math.random() * 6.2832;
+      var u = Math.random();
+      var rad = 0.05 + Math.sqrt(u) * 0.452;        // 面积均匀：中间不会糊成一团、边缘也不硬切
+      if (Math.random() < 0.20) rad *= 1.15;        // 少量稀疏外晕，让球形边界是渐隐的
+      var sq = H > W * 1.06 ? 1.0 : 0.94;
+      p.sx = (cx / W) + Math.cos(ang) * rad;
+      p.sy = (cy / H) + Math.sin(ang) * rad * sq;
+      // 漂移方向沿半径向外/向内呼吸，才是"球在呼吸"而不是乱飘
+      p.sdx = Math.cos(ang) * (13 + Math.random() * 9);
+      p.sdy = Math.sin(ang) * (13 + Math.random() * 9) * sq;
+      // 越靠外越远、越暗一点，才有球体的前后层次
+      p.sr = (2.5 + Math.random() * 3.6) * (1 - 0.28 * Math.min(1, rad / 0.5));
+      p.sfa = rad > 0.42 ? 0.66 : 1;               // 外缘压低亮度，边界不会像圆盘切出来
       p.sph = Math.random() * 6.283;
       p.spG = SCATTER_PAL[(Math.random() * SCATTER_PAL.length) | 0];
       if (p.text && ti < pts.length) {            // 彩灯 → 金色字形
