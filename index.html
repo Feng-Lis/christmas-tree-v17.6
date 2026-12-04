@@ -543,32 +543,121 @@
     }
   })();
 
-  /* ---------- 树下的礼物盒 ---------- */
+/* ---------- 树下的礼物盒：真 3D 盒体（各自朝向 + 逐面明暗 + 盒盖 + 缎带） ---------- */
   var GIFT_SCHEMES = [
-    { body: '#cf3a30', hi: '#e2564a', lo: '#8c1c16', dark: '#a5231d', dark2: '#74150f',
-      rib: '#ffd66a', ribHi: '#fff6d2', ribLo: '#bf8a22' },
-    { body: '#1f7d50', hi: '#2ea267', lo: '#0f4f2e', dark: '#156038', dark2: '#0b4023',
-      rib: '#ff7a66', ribHi: '#ffc4b8', ribLo: '#bd4136' },
-    { body: '#efe3cb', hi: '#fffbf2', lo: '#bda680', dark: '#b09a79', dark2: '#8d7a5e',
-      rib: '#c9342c', ribHi: '#f07468', ribLo: '#8d1a15' },
-    { body: '#33538f', hi: '#4a6db0', lo: '#1a2e59', dark: '#223c6c', dark2: '#132345',
-      rib: '#dfeaff', ribHi: '#ffffff', ribLo: '#9db7dc' },
-    { body: '#c1922f', hi: '#dcb253', lo: '#86631a', dark: '#966f1f', dark2: '#6a4d14',
-      rib: '#fff4d2', ribHi: '#ffffff', ribLo: '#c9ac74' }
+    { b: [206, 56, 46], r: [255, 214, 106] },   // 红盒、金带
+    { b: [30, 122, 78], r: [255, 124, 104] },   // 墨绿盒、红带
+    { b: [238, 226, 202], r: [200, 52, 44] },   // 米白盒、正红带
+    { b: [50, 82, 142], r: [222, 233, 255] },   // 藏青盒、白带
+    { b: [192, 145, 46], r: [255, 243, 208] }   // 古金盒、奶油带
   ];
+  // 光照方向（世界坐标：左上前方；注意世界 +y 是朝下的，所以"上方"取 -y）
+  var GL = (function () {
+    var v0 = 0.46, v1 = -0.72, v2 = 0.52, m = Math.sqrt(v0 * v0 + v1 * v1 + v2 * v2);
+    return [v0 / m, v1 / m, v2 / m];
+  })();
+  var GIFT_TINT = [0.36, 0.50, 0.64, 0.79, 0.93, 1.07];
+  (function buildGiftColors() {
+    for (var i = 0; i < GIFT_SCHEMES.length; i++) {
+      var s = GIFT_SCHEMES[i], bc = [], rc = [];
+      for (var k = 0; k < 6; k++) {
+        var t = GIFT_TINT[k];
+        bc.push('rgb(' + Math.min(255, s.b[0] * t | 0) + ',' + Math.min(255, s.b[1] * t | 0) + ',' + Math.min(255, s.b[2] * t | 0) + ')');
+        rc.push('rgb(' + Math.min(255, s.r[0] * t | 0) + ',' + Math.min(255, s.r[1] * t | 0) + ',' + Math.min(255, s.r[2] * t | 0) + ')');
+      }
+      s.bc = bc; s.rc = rc;
+    }
+  })();
+
+  // 蝴蝶结单独预渲染成贴图：朝向永远对着镜头，细节全交给贴图，每帧只 drawImage 一次
+  var BOW_SPR = [], BOW_W = 150, BOW_H = 112, BOW_AX = 75, BOW_AY = 62, BOW_K = 2;
+  (function buildBows() {
+    for (var si = 0; si < GIFT_SCHEMES.length; si++) {
+      var s = GIFT_SCHEMES[si];
+      var hi = s.rc[5], mid = s.rc[3], lo = s.rc[1];
+      var c = document.createElement('canvas');
+      c.width = BOW_W; c.height = BOW_H;
+      var x = c.getContext('2d');
+      x.translate(BOW_AX, BOW_AY);
+      x.scale(BOW_K, BOW_K);
+      // 结压在盒盖上的软阴影
+      x.globalAlpha = 0.30;
+      x.fillStyle = '#000000';
+      x.beginPath(); x.ellipse(2, 3, 24, 6.5, 0, 0, 6.2832); x.fill();
+      x.globalAlpha = 1;
+      for (var d = -1; d <= 1; d += 2) {
+        // 环：外缘鼓出去、内侧收进结心，正面看是一枚扁圆的缎带耳
+        x.beginPath();
+        x.moveTo(d * 2, 0);
+        x.bezierCurveTo(d * 15, -19, d * 33, -14, d * 31, -1);
+        x.bezierCurveTo(d * 29, 9, d * 12, 10, d * 2, 5);
+        x.closePath();
+        var gl = x.createLinearGradient(d * 4, -16, d * 26, 7);
+        gl.addColorStop(0, hi);
+        gl.addColorStop(0.30, mid);
+        gl.addColorStop(0.85, mid);
+        gl.addColorStop(1, lo);
+        x.fillStyle = gl;
+        x.fill();
+        x.strokeStyle = 'rgba(0,0,0,0.22)';
+        x.lineWidth = 0.6;
+        x.stroke();
+        // 环面缎光
+        x.strokeStyle = 'rgba(255,255,255,0.44)';
+        x.lineWidth = 0.9;
+        x.beginPath();
+        x.moveTo(d * 7, -9);
+        x.quadraticCurveTo(d * 18, -15, d * 27, -6);
+        x.stroke();
+        // 环内的一道折痕，缎带才有厚度
+        x.strokeStyle = 'rgba(0,0,0,0.14)';
+        x.lineWidth = 0.7;
+        x.beginPath();
+        x.moveTo(d * 5, 2);
+        x.quadraticCurveTo(d * 16, 3, d * 26, -1);
+        x.stroke();
+      }
+      // 两条飘带，末端剪斜角
+      x.fillStyle = lo;
+      x.beginPath();
+      x.moveTo(-3, 3); x.lineTo(-13, 17); x.lineTo(-18, 12); x.lineTo(-6, -1);
+      x.closePath(); x.fill();
+      x.beginPath();
+      x.moveTo(3, 3); x.lineTo(12, 18); x.lineTo(17, 13); x.lineTo(6, -1);
+      x.closePath(); x.fill();
+      // 结心
+      var gk = x.createRadialGradient(-1.8, -2.6, 0.6, 0, 1, 7);
+      gk.addColorStop(0, hi);
+      gk.addColorStop(0.6, mid);
+      gk.addColorStop(1, lo);
+      x.fillStyle = gk;
+      x.beginPath(); x.ellipse(0, 1, 4.2, 3.9, 0, 0, 6.2832); x.fill();
+      x.strokeStyle = 'rgba(0,0,0,0.18)';
+      x.lineWidth = 0.6;
+      x.stroke();
+      BOW_SPR.push(c);
+    }
+  })();
+
   var GIFTS = [];
   (function buildGifts() {
     var n = 8;
+    var port = (window.innerWidth || 1200) < 620;
     for (var i = 0; i < n; i++) {
-      var a = (i / n) * 6.283 + 0.20 + Math.random() * 0.16;
-      // 竖屏树本身就占满宽度，礼物收窄一圈并缩小，免得被切掉半个
-      var port = (window.innerWidth || 1200) < 620;
-      var rr = TREE_R * (port ? (0.82 + Math.random() * 0.36) : (1.10 + Math.random() * 0.42));
+      // 角度不平均：真实摆放疏密不均，盒子也不会都朝着同一个方向
+      var a = (i / n) * 6.283 + 0.16 + Math.random() * 0.34;
+      var rr = TREE_R * (port ? (0.80 + Math.random() * 0.40) : (1.06 + Math.random() * 0.52));
+      var s0 = (port ? 34 : 46) + Math.random() * (port ? 16 : 26);
       GIFTS.push({
         x: Math.cos(a) * rr, z: Math.sin(a) * rr,
-        y: TREE_H / 2 + 2 + Math.random() * 13,
-        size: (port ? 34 : 46) + Math.random() * (port ? 16 : 26),
-        sch: i % GIFT_SCHEMES.length,   // 八盒五色轮着来，红绿米蓝金都有，不撞成一色
+        y: TREE_H / 2 + 1 + Math.random() * 12,
+        size: s0,
+        dx: s0 * (0.40 + Math.random() * 0.10),     // 底板半宽
+        dz: s0 * (0.40 + Math.random() * 0.10),     // 底板半深
+        h: s0 * (0.74 + Math.random() * 0.24),      // 盒高（比底板高一点，才不像板子）
+        hl: 0.74 + Math.random() * 0.06,            // 盒盖分缝位置（占总高比例）
+        yaw: Math.random() * 6.283,                 // 各自朝哪儿摆
+        sch: i % GIFT_SCHEMES.length,               // 八盒五色轮着来
         bob: Math.random() * 6.283,
         phase: Math.random() * 6.283
       });
@@ -584,185 +673,199 @@
     return (H > W * 1.06 ? P : Ls)[i % 8];
   }
 
-  // 每个配色的盒子预渲染成一张带明暗、缎带、蝴蝶结的贴图，一次画好几万次也不掉帧
-  var GIFT_SPR = [], GIFT_Q = 2.6, GIFT_OX = 202, GIFT_OY = 316, GIFT_CW = 424, GIFT_CH = 382;
-  (function buildGiftSprites() {
-    for (var k = 0; k < GIFT_SCHEMES.length; k++) {
-      var sch = GIFT_SCHEMES[k];
-      var c = document.createElement('canvas');
-      c.width = GIFT_CW; c.height = GIFT_CH;
-      var x = c.getContext('2d');
-      x.translate(GIFT_OX, GIFT_OY);
-      x.scale(GIFT_Q, GIFT_Q);
-      var s = 100, h = 72, dx = 30, dy = 22, hw = 50, rw = 10.5;
+  // 一个面的四角投影：gq = [x0,y0, x1,y1, x2,y2, x3,y3]（左下 → 右下 → 右上 → 左上）
+  var gq = new Float64Array(8), gqt = new Float64Array(8);
+  function gFace(g, nx, nz, tx, tz, nh, th, y0, y1) {
+    var bx0 = g.x + nx * nh, bz0 = g.z + nz * nh;
+    var p0 = project(bx0 - tx * th, g.y + y0, bz0 - tz * th);
+    var p1 = project(bx0 + tx * th, g.y + y0, bz0 + tz * th);
+    var p2 = project(bx0 + tx * th, g.y + y1, bz0 + tz * th);
+    var p3 = project(bx0 - tx * th, g.y + y1, bz0 - tz * th);
+    if (!p0 || !p1 || !p2 || !p3) return false;
+    gq[0] = p0.x; gq[1] = p0.y; gq[2] = p1.x; gq[3] = p1.y;
+    gq[4] = p2.x; gq[5] = p2.y; gq[6] = p3.x; gq[7] = p3.y;
+    return true;
+  }
 
-      // 顶面（后亮前暗）
-      var gt = x.createLinearGradient(0, -h - dy, 0, -h);
-      gt.addColorStop(0, sch.hi);
-      gt.addColorStop(1, sch.body);
-      x.fillStyle = gt;
-      x.beginPath();
-      x.moveTo(-hw, -h); x.lineTo(hw, -h); x.lineTo(hw + dx, -h - dy); x.lineTo(-hw + dx, -h - dy);
-      x.closePath(); x.fill();
+  // 在投影四边形里按 u/v 切一条带子（缎带、盒盖都用它，跟着透视走）
+  function gBand(q, u0, u1, v0, v1) {
+    var x0 = q[0], y0 = q[1], x1 = q[2], y1 = q[3], x2 = q[4], y2 = q[5], x3 = q[6], y3 = q[7];
+    var ax = x0 + (x1 - x0) * u0, ay = y0 + (y1 - y0) * u0;
+    var bx0 = x3 + (x2 - x3) * u0, by0 = y3 + (y2 - y3) * u0;
+    var cx0 = x0 + (x1 - x0) * u1, cy0 = y0 + (y1 - y0) * u1;
+    var dx0 = x3 + (x2 - x3) * u1, dy0 = y3 + (y2 - y3) * u1;
+    ctx.beginPath();
+    ctx.moveTo(ax + (bx0 - ax) * v0, ay + (by0 - ay) * v0);
+    ctx.lineTo(cx0 + (dx0 - cx0) * v0, cy0 + (dy0 - cy0) * v0);
+    ctx.lineTo(cx0 + (dx0 - cx0) * v1, cy0 + (dy0 - cy0) * v1);
+    ctx.lineTo(ax + (bx0 - ax) * v1, ay + (by0 - ay) * v1);
+    ctx.closePath();
+    ctx.fill();
+  }
 
-      // 右侧面
-      var gs = x.createLinearGradient(hw, 0, hw + dx, -dy);
-      gs.addColorStop(0, sch.dark);
-      gs.addColorStop(1, sch.dark2);
-      x.fillStyle = gs;
-      x.beginPath();
-      x.moveTo(hw, -h); x.lineTo(hw + dx, -h - dy); x.lineTo(hw + dx, -dy); x.lineTo(hw, 0);
-      x.closePath(); x.fill();
+  function gShade(nx, ny, nz) {
+    var d = nx * GL[0] + ny * GL[1] + nz * GL[2];
+    var i = Math.round((d * 0.5 + 0.5) * 5);
+    return i < 0 ? 0 : (i > 5 ? 5 : i);
+  }
 
-      // 正面（上亮下沉）
-      var gf = x.createLinearGradient(0, -h, 0, 0);
-      gf.addColorStop(0, sch.hi);
-      gf.addColorStop(0.38, sch.body);
-      gf.addColorStop(1, sch.lo);
-      x.fillStyle = gf;
-      x.beginPath();
-      x.moveTo(-hw, -h); x.lineTo(hw, -h); x.lineTo(hw, 0); x.lineTo(-hw, 0);
-      x.closePath(); x.fill();
+  var gSortD = [0, 0, 0, 0], gSortK = [0, 0, 0, 0];
 
-      // 正面斜向缎面高光，纸盒才有一点反光质感
-      var gsheen = x.createLinearGradient(-hw, -h, hw * 0.6, 0);
-      gsheen.addColorStop(0, 'rgba(255,255,255,0.20)');
-      gsheen.addColorStop(0.30, 'rgba(255,255,255,0.05)');
-      gsheen.addColorStop(0.55, 'rgba(255,255,255,0)');
-      gsheen.addColorStop(1, 'rgba(0,0,0,0.14)');
-      x.fillStyle = gsheen;
-      x.fillRect(-hw, -h, s, h);
+  // 画一个礼物盒：(px,py) 是盒子底心落点，k 是相对当前投影的缩放
+  function drawGift(g, px, py, k, al, addYaw, shAl, glow) {
+    if (al <= 0.004 || k <= 0.01) return;
+    var base = project(g.x, g.y, g.z);
+    if (!base) return;
+    var sch = GIFT_SCHEMES[g.sch % GIFT_SCHEMES.length];
+    var wp0 = g.size * base.f;                      // 未缩放的屏幕宽度
+    var wpx = wp0 * k;
+    if (wpx < 3) return;
 
-      // 正面竖向缎带
-      var gv = x.createLinearGradient(-rw, 0, rw, 0);
-      gv.addColorStop(0, sch.ribLo);
-      gv.addColorStop(0.32, sch.ribHi);
-      gv.addColorStop(0.72, sch.rib);
-      gv.addColorStop(1, sch.ribLo);
-      x.fillStyle = gv;
-      x.fillRect(-rw, -h, rw * 2, h);
-
-      // 正面横向缎带 + 上亮下暗的柔光
-      x.fillStyle = sch.rib;
-      x.fillRect(-hw, -h * 0.58, s, h * 0.132);
-      var gh = x.createLinearGradient(0, -h * 0.58, 0, -h * 0.58 + h * 0.132);
-      gh.addColorStop(0, 'rgba(255,255,255,0.34)');
-      gh.addColorStop(0.55, 'rgba(255,255,255,0.02)');
-      gh.addColorStop(1, 'rgba(0,0,0,0.20)');
-      x.fillStyle = gh;
-      x.fillRect(-hw, -h * 0.58, s, h * 0.132);
-
-      // 顶面缎带（顺着正面竖带往深处去）
-      var gtv = x.createLinearGradient(-rw, -h, rw + dx, -h - dy);
-      gtv.addColorStop(0, sch.ribLo);
-      gtv.addColorStop(0.42, sch.ribHi);
-      gtv.addColorStop(1, sch.rib);
-      x.fillStyle = gtv;
-      x.beginPath();
-      x.moveTo(-rw, -h); x.lineTo(rw, -h);
-      x.lineTo(rw + dx, -h - dy); x.lineTo(-rw + dx, -h - dy);
-      x.closePath(); x.fill();
-
-      // 棱线：顶棱高光、右棱暗线、底边压暗
-      x.strokeStyle = 'rgba(255,255,255,0.30)';
-      x.lineWidth = 0.9;
-      x.beginPath(); x.moveTo(-hw + dx, -h - dy); x.lineTo(hw + dx, -h - dy); x.stroke();
-      x.strokeStyle = 'rgba(255,255,255,0.16)';
-      x.beginPath(); x.moveTo(-hw, -h); x.lineTo(hw, -h); x.stroke();
-      x.strokeStyle = 'rgba(0,0,0,0.26)';
-      x.lineWidth = 0.8;
-      x.beginPath(); x.moveTo(hw, -h); x.lineTo(hw, 0); x.stroke();
-      var gb2 = x.createLinearGradient(0, -6, 0, 0);
-      gb2.addColorStop(0, 'rgba(0,0,0,0)');
-      gb2.addColorStop(1, 'rgba(0,0,0,0.30)');
-      x.fillStyle = gb2;
-      x.fillRect(-hw, -6, s, 6);
-
-      // 蝴蝶结：两片带弧的立体环 + 结 + 两条飘带
-      var bx = dx * 0.30, by = -h - dy * 0.30 - 2;
-      // 结下面的软阴影，让蝴蝶结"坐"在盒盖上而不是飘着
-      x.save();
-      x.globalAlpha = 0.30;
-      x.fillStyle = '#000000';
-      x.beginPath(); x.ellipse(bx + 2, by + 7, 30, 7.5, 0, 0, 6.2832); x.fill();
-      x.restore();
-      for (var d = -1; d <= 1; d += 2) {
-        // 环：上缘外翻、下缘收进结心，中间开个洞才有立体感
-        x.beginPath();
-        x.moveTo(bx + d * 2, by + 1);
-        x.bezierCurveTo(bx + d * 40, by - 33, bx + d * 44, by + 9, bx + d * 5, by + 6);
-        x.bezierCurveTo(bx + d * 26, by + 6, bx + d * 26, by - 15, bx + d * 2, by + 1);
-        x.closePath();
-        var gl = x.createLinearGradient(bx + d * 6, by - 26, bx + d * 32, by + 6);
-        gl.addColorStop(0, sch.ribHi);
-        gl.addColorStop(0.38, sch.ribHi);
-        gl.addColorStop(0.80, sch.rib);
-        gl.addColorStop(1, sch.ribLo);
-        x.fillStyle = gl;
-        x.fill();
-        x.strokeStyle = 'rgba(0,0,0,0.22)';
-        x.lineWidth = 0.7;
-        x.stroke();
-        // 环内侧一点高光，缎面反光
-        x.strokeStyle = 'rgba(255,255,255,0.42)';
-        x.lineWidth = 0.8;
-        x.beginPath();
-        x.moveTo(bx + d * 8, by - 12);
-        x.quadraticCurveTo(bx + d * 22, by - 20, bx + d * 30, by - 6);
-        x.stroke();
-      }
-      // 飘带（一长一短，末端剪个斜角）
-      x.fillStyle = sch.ribLo;
-      x.beginPath();
-      x.moveTo(bx - 4, by + 5); x.lineTo(bx - 16, by + 21); x.lineTo(bx - 22, by + 15); x.lineTo(bx - 7, by + 2);
-      x.closePath(); x.fill();
-      x.beginPath();
-      x.moveTo(bx + 4, by + 5); x.lineTo(bx + 15, by + 22); x.lineTo(bx + 21, by + 16); x.lineTo(bx + 7, by + 2);
-      x.closePath(); x.fill();
-      // 结
-      var gk = x.createRadialGradient(bx - 2.4, by - 3.4, 0.8, bx, by + 2, 9.2);
-      gk.addColorStop(0, sch.ribHi);
-      gk.addColorStop(0.6, sch.rib);
-      gk.addColorStop(1, sch.ribLo);
-      x.fillStyle = gk;
-      x.beginPath(); x.ellipse(bx, by + 2, 6.6, 6.0, 0, 0, 6.2832); x.fill();
-      x.strokeStyle = 'rgba(0,0,0,0.20)';
-      x.lineWidth = 0.6;
-      x.stroke();
-
-      GIFT_SPR.push(c);
-    }
-  })();
-
-  // 一个盒子：底边中点落在 (sx, sy)，s 是盒宽
-  function drawGift(sx, sy, s, si, al, rot, shAl, glow) {
-    if (s < 3 || al <= 0.004) return;
-    var h = s * 0.72;
-    var spr = GIFT_SPR[si % GIFT_SPR.length];
     if (glow > 0.01) {
-      // 一层暖光，让它和满屏发光粒子待在同一个画面里
-      var gs = s * 2.0;
+      // 一圈暖光，和满屏发光粒子待在同一个画面里
+      var gs = wpx * 2.2;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = al * glow * 0.30;
-      ctx.drawImage(SP.warm, sx - s * 0.55 - gs * 0.5, sy - h * 0.55 - gs * 0.5, gs, gs);
+      ctx.globalAlpha = al * glow * 0.24;
+      ctx.drawImage(SP.warm, px - wpx * 0.5 - gs * 0.5, py - wpx * 0.74 - gs * 0.5, gs, gs);
       ctx.restore();
     }
+
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
-    ctx.translate(sx, sy);
-    if (rot) ctx.rotate(rot);
-    if (shAl > 0.01) {
-      // 落地投影：两层软椭圆，别用硬边
-      ctx.globalAlpha = al * shAl * 0.34;
-      ctx.fillStyle = '#000000';
-      ctx.beginPath(); ctx.ellipse(s * 0.16, 0, s * 0.60, s * 0.155, 0, 0, 6.2832); ctx.fill();
-      ctx.globalAlpha = al * shAl * 0.26;
-      ctx.beginPath(); ctx.ellipse(s * 0.16, 0, s * 0.40, s * 0.10, 0, 0, 6.2832); ctx.fill();
-    }
     ctx.globalAlpha = al;
-    var f = s / (100 * GIFT_Q);
-    ctx.drawImage(spr, -GIFT_OX * f, -GIFT_OY * f, GIFT_CW * f, GIFT_CH * f);
+    ctx.translate(px, py);
+    ctx.scale(k, k);
+    ctx.translate(-base.x, -base.y);
+
+    if (shAl > 0.01) {
+      // 落地投影：贴着盒底的两层软椭圆
+      ctx.globalAlpha = al * shAl * 0.44;
+      ctx.fillStyle = '#000000';
+      ctx.beginPath(); ctx.ellipse(base.x + wp0 * 0.10, base.y, wp0 * 0.56, wp0 * 0.135, 0, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = al * shAl * 0.30;
+      ctx.beginPath(); ctx.ellipse(base.x + wp0 * 0.10, base.y, wp0 * 0.34, wp0 * 0.08, 0, 0, 6.2832); ctx.fill();
+      ctx.globalAlpha = al;
+    }
+
+    var yaw = g.yaw + (addYaw || 0);
+    var ca = Math.cos(cam.rot), sa = Math.sin(cam.rot), ct = Math.cos(cam.tilt);
+    var h = g.h, hl = g.hl, dxs = g.dx, dzs = g.dz;
+    var rw = 0.098;                                 // 竖缎带半宽（面宽比例）
+    var hb0 = 0.34, hb1 = hl - 0.02;                // 横缎带在盒身上的位置
+
+    // 四个侧面：只画朝向镜头的，按朝向由远及近（凸体，最多两个）
+    var fc = 0;
+    for (var f = 0; f < 4; f++) {
+      var a = yaw + f * 1.5708;
+      var nx = Math.cos(a), nz = Math.sin(a);
+      var nz1 = nx * sa + nz * ca;
+      if (nz1 * ct >= -0.02) continue;
+      gSortD[fc] = nz1; gSortK[fc] = f; fc++;
+    }
+    for (var i0 = 0; i0 < fc; i0++) {
+      for (var i1 = i0 + 1; i1 < fc; i1++) {
+        if (gSortD[i1] < gSortD[i0]) {
+          var tt = gSortD[i0]; gSortD[i0] = gSortD[i1]; gSortD[i1] = tt;
+          tt = gSortK[i0]; gSortK[i0] = gSortK[i1]; gSortK[i1] = tt;
+        }
+      }
+    }
+
+    for (var fi = 0; fi < fc; fi++) {
+      var fk = gSortK[fi];
+      var af = yaw + fk * 1.5708;
+      var nxf = Math.cos(af), nzf = Math.sin(af);
+      var txf = -nzf, tzf = nxf;
+      var evenF = (fk % 2 === 0);
+      var nhf = evenF ? dxs : dzs;                  // 沿法线的半深
+      var thf = evenF ? dzs : dxs;                  // 沿切线的半宽
+      if (!gFace(g, nxf, nzf, txf, tzf, nhf, thf, 0, -h)) continue;
+      var si = gShade(nxf, 0, nzf);
+      // 盒身
+      ctx.fillStyle = sch.bc[si];
+      gBand(gq, 0, 1, 0, 1);
+      // 盒身贴地的一段压暗（环境遮蔽），盒子才像"坐"在地上
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      gBand(gq, 0, 1, 0, 0.16);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      gBand(gq, 0, 1, 0, 0.07);
+      // 盒面上半段一点反光，不是一块死色
+      ctx.fillStyle = 'rgba(255,255,255,0.045)';
+      gBand(gq, 0, 1, 0.50, 0.94);
+      // 盒盖：亮一档、略微探出盒身，分缝处压一道暗线，才有"盖子扣上去"的层次
+      ctx.fillStyle = sch.bc[si < 5 ? si + 1 : 5];
+      gBand(gq, -0.014, 1.014, hl, 1);
+      var lx = gq[0] + (gq[6] - gq[0]) * hl, ly = gq[1] + (gq[7] - gq[1]) * hl;
+      var rx2 = gq[2] + (gq[4] - gq[2]) * hl, ry2 = gq[3] + (gq[5] - gq[3]) * hl;
+      ctx.strokeStyle = 'rgba(0,0,0,0.34)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(lx - (rx2 - lx) * 0.014, ly - (ry2 - ly) * 0.014);
+      ctx.lineTo(rx2 + (rx2 - lx) * 0.014, ry2 + (ry2 - ly) * 0.014);
+      ctx.stroke();
+      // 横缎带、竖缎带（先垫一层暗边，再叠亮面，才有布带的厚度）
+      ctx.fillStyle = sch.rc[Math.max(0, si - 1)];
+      gBand(gq, 0, 1, hb0 - 0.028, hb1 + 0.028);
+      gBand(gq, 0.5 - rw - 0.02, 0.5 + rw + 0.02, 0, 1);
+      ctx.fillStyle = sch.rc[si];
+      gBand(gq, 0, 1, hb0, hb1);
+      ctx.fillStyle = sch.rc[si < 5 ? si + 1 : 5];
+      gBand(gq, 0.5 - rw, 0.5 + rw, 0, 1);
+      // 顶棱高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(gq[6], gq[7]); ctx.lineTo(gq[4], gq[5]);
+      ctx.stroke();
+    }
+
+    // 顶面：四角取四个侧面的上外角，顺序天然环绕
+    var ok = true, tx0 = 0, ty0 = 0;
+    for (var t2 = 0; t2 < 4; t2++) {
+      var at = yaw + t2 * 1.5708;
+      var nxt = Math.cos(at), nzt = Math.sin(at);
+      var txt = -nzt, tzt = nxt;
+      var evenT = (t2 % 2 === 0);
+      var nh2 = evenT ? dxs : dzs, th2 = evenT ? dzs : dxs;
+      var pt = project(g.x + nxt * nh2 + txt * th2, g.y - h, g.z + nzt * nh2 + tzt * th2);
+      if (!pt) { ok = false; break; }
+      if (t2 === 0) { tx0 = pt.x; ty0 = pt.y; }
+      gqt[t2 * 2] = pt.x; gqt[t2 * 2 + 1] = pt.y;
+    }
+    if (ok) {
+      ctx.fillStyle = sch.bc[5];
+      ctx.beginPath();
+      ctx.moveTo(gqt[0], gqt[1]); ctx.lineTo(gqt[2], gqt[3]);
+      ctx.lineTo(gqt[4], gqt[5]); ctx.lineTo(gqt[6], gqt[7]);
+      ctx.closePath(); ctx.fill();
+      // 顶面缎带十字
+      ctx.fillStyle = sch.rc[4];
+      gBand(gqt, 0.5 - rw, 0.5 + rw, 0, 1);
+      gBand(gqt, 0, 1, 0.5 - rw, 0.5 + rw);
+      // 盒盖外沿高光
+      ctx.strokeStyle = 'rgba(255,255,255,0.30)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(gqt[0], gqt[1]); ctx.lineTo(gqt[2], gqt[3]);
+      ctx.lineTo(gqt[4], gqt[5]); ctx.lineTo(gqt[6], gqt[7]);
+      ctx.closePath(); ctx.stroke();
+      // 蝴蝶结：钉在盒盖中心，并按盒盖前沿的角度转过去、压扁一点，
+      // 这样每只盒子的结朝向都跟着它自己的摆放方向走
+      var bpt = project(g.x, g.y - h, g.z);
+      if (bpt) {
+        var f2 = wp0 / 100 * 0.88;
+        var bang = Math.atan2(gqt[3] - gqt[1], gqt[2] - gqt[0]);
+        ctx.save();
+        ctx.globalAlpha = al;
+        ctx.translate(bpt.x, bpt.y);
+        ctx.rotate(bang);
+        ctx.scale(f2, f2 * 0.86);
+        ctx.drawImage(BOW_SPR[g.sch % BOW_SPR.length], -BOW_AX, -BOW_AY, BOW_W, BOW_H);
+        ctx.restore();
+      }
+    }
+
     ctx.restore();
     ctx.globalAlpha = 1;
   }
@@ -792,7 +895,7 @@
       var pad = sw * 0.62;
       if (sx < pad) sx = pad;
       if (sx > W - pad) sx = W - pad;
-      drawGift(sx, sy, sw, g.sch, ta, rot, shAl, glow);
+      drawGift(g, sx, sy, sw / (g.size * q.f), ta, rot, shAl, glow);
     }
   }
 
@@ -1696,7 +1799,7 @@
         if (p.bauble) { drawBauble(p.bauble, ta); continue; }
         if (p.gift) {
           var gq = project(p.gift.x, p.gift.y, p.gift.z);
-          if (gq) drawGift(gq.x, gq.y, p.gift.size * gq.f * (0.55 + 0.45 * ta), p.gift.sch, ta, 0, ta, 0.25);
+          if (gq) drawGift(p.gift, gq.x, gq.y, 0.55 + 0.45 * ta, ta, 0, ta, 0.25);
           continue;
         }
         drawPart(p);
