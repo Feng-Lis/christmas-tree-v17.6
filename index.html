@@ -1776,7 +1776,7 @@
     on: false, fin: false, skip: false, st: 0, t0: 0,
     ax: 0, ay: 0, ancOk: false, ancN: 0, pathProg: 0, al: 1
   };
-  var HERO_FALL = 700, HERO_SHAKE = 660, HERO_SPIRAL = 2600;
+  var HERO_FALL = 700, HERO_SHAKE = 660, HERO_SPIRAL = 3700;
 
   // 树顶那颗星的屏幕半径（星星全程用这个尺寸）
   function heroSize() {
@@ -1817,18 +1817,16 @@
         var a = heroAnchor(); HERO.ax = a.x; HERO.ay = a.y; HERO.ancOk = true;
       }
       drawHeroStar(HERO.ax, HERO.ay + Math.sin(t * 1.6) * 3.6 * K, R,
-        0.96, Math.sin(t * 0.75) * 0.14);
+        0.96, Math.sin(t * 0.85) * 0.55);
       return;
     }
 
     // 已落位树顶：跟着树一起亮，然后交棒给场景里那颗星
     if (HERO.fin) {
       HERO.al = Math.max(0, 1 - LIT / 0.42);
-      drawHeroPath();
-      if (HERO.al > 0.004) {
-        var qt = project(0, -TREE_H / 2 - 26, 0);
-        if (qt) drawHeroStar(qt.x, qt.y, R, HERO.al, Math.sin(t * 0.5) * 0.10);
-      }
+      var qt0 = project(0, -TREE_H / 2 - 26, 0);
+      if (qt0) drawHeroPath(qt0.x, qt0.y, R);
+      if (qt0 && HERO.al > 0.004) drawHeroStar(qt0.x, qt0.y, R, HERO.al, Math.sin(t * 0.5) * 0.20);
       return;
     }
 
@@ -1842,7 +1840,7 @@
       var x = HERO.ax + (ICX - HERO.ax) * (e * 0.42 + eg * 0.58);
       var y = HERO.ay + (ICY - HERO.ay) * eg;
       drawHeroTrail(x, y, e);
-      drawHeroStar(x, y, R * (1 + 0.10 * e), 1, e * 2.6);
+      drawHeroStar(x, y, R * (1 + 0.10 * e), 1, 0.55 - e * 1.5);
       if (dt >= HERO_FALL) { HERO.st = 2; HERO.t0 += HERO_FALL; if (window.__sfx) window.__sfx('land'); }
       return;
     }
@@ -1854,7 +1852,7 @@
       var damp = Math.exp(-u * 3.2);
       drawHeroRipples(u);
       drawHeroStar(ICX, ICY - 36 * K * bo * damp,
-        R * (1 + 0.16 * (1 - bo) * damp), 1, Math.sin(u * 11) * 0.09 * damp);
+        R * (1 + 0.16 * (1 - bo) * damp), 1, Math.sin(u * 11) * 0.14 * damp);
       if (dt >= HERO_SHAKE) { HERO.st = 3; HERO.t0 += HERO_SHAKE; }
       return;
     }
@@ -1871,14 +1869,17 @@
       var k0 = pe < 0.11 ? pe / 0.11 : 1;
       k0 = k0 * k0 * (3 - 2 * k0);
       var hx = ICX + (hp.x - ICX) * k0, hy = ICY + (hp.y - ICY) * k0;
+      var blOut = 0;
       if (top) {
         var bl = pe > 0.84 ? (pe - 0.84) / 0.16 : 0;
-        bl = bl * bl * (3 - 2 * bl);
+        blOut = bl = bl * bl * (3 - 2 * bl);
         hx += (top.x - hx) * bl;
         hy += (top.y - hy) * bl;
       }
-      drawHeroPath();
-      drawHeroStar(hx, hy, R * (1 - 0.06 * pe), 1, t * 1.8);
+      drawHeroPath(hx, hy, R);
+      // 立体星星：上升时绕着竖轴轻轻转，落位前转正
+      var yaw = Math.sin(pe * 3.4) * 0.62 * (1 - blOut);
+      drawHeroStar(hx, hy, R * (1 - 0.06 * pe), 1, yaw);
       if (dt >= HERO_SPIRAL) {
         HERO.st = 4; HERO.fin = true; HERO.al = 1;
         if (window.__sfx) window.__sfx('top');
@@ -1930,30 +1931,53 @@
   }
 
   // 星星一路上"点亮"的彩灯轨迹（树亮起来之后淡出，交还给真彩灯）
-  function drawHeroPath() {
+  function drawHeroPath(hx, hy, hs) {
     var prog = HERO.pathProg || 0;
     var fade = LIT > 0 ? Math.max(0, 1 - LIT * 1.9) : 1;
     if (fade <= 0.02) return;
-    var n = LIGHTS.length;
-    for (var i = 0; i < n; i += 2) {
-      var q = project(LIGHTS[i].x, LIGHTS[i].y, LIGHTS[i].z);
+    var n = LIGHTS.length, i, q, u, hot, a, rad;
+    var gap = (hs || 0) * 1.55;                    // 星星自己太亮，近处不点灯珠，留一圈干净的空
+    var gap2 = gap * gap;
+    var pts = [];
+    for (i = 0; i < n; i += 2) {
+      q = project(LIGHTS[i].x, LIGHTS[i].y, LIGHTS[i].z);
       if (!q) continue;
-      var u = 1 - i / (n - 1);
-      var hot = prog - u;
-      var a, rad;
+      if (hx !== undefined) {
+        var ddx = q.x - hx, ddy = q.y - hy;
+        if (ddx * ddx + ddy * ddy < gap2) continue;
+      }
+      u = 1 - i / (n - 1);
+      hot = prog - u;
       if (hot >= 0) {
-        a = 0.50 * (0.32 + 0.68 * Math.exp(-hot * 2.0));
-        rad = 3.8 * K;
-      } else { a = 0.055; rad = 2.0 * K; }
-      if (hot > -0.02 && hot < 0.05) { a = 0.92; rad = 5.8 * K; }
-      pbAdd(7, pbB(a * fade), q.x, q.y, rad * q.f * 1.15);
+        a = 0.95 * (0.30 + 0.70 * Math.exp(-hot * 2.2));
+        rad = 4.2 * K;
+      } else { a = 0.10; rad = 2.2 * K; }
+      if (hot > -0.02 && hot < 0.05) { a = 1.0; rad = 5.6 * K; }
+      pts.push(q.x, q.y, rad * q.f * 1.15, a, hot);
     }
-    pbFlush(1);
+    // 第一遍：外圈柔光（只在星头附近，拖尾不会堆成一片糊）
+    for (i = 0; i < pts.length; i += 5) {
+      if (pts[i + 4] < -0.02 || pts[i + 4] > 0.34) continue;
+      pbAdd(7, 3, pts[i], pts[i + 1], pts[i + 2] * 1.7);
+    }
+    pbFlush(0.22 * fade);
+    // 第二遍：灯珠本体
+    for (i = 0; i < pts.length; i += 5) {
+      pbAdd(7, pbB(pts[i + 3]), pts[i], pts[i + 1], pts[i + 2]);
+    }
+    pbFlush(0.92 * Math.min(1, fade * 1.15));
   }
 
-  function drawHeroStar(x, y, s, al, rot) {
+  var HERO_LIGHT = (function () {
+    var v = [-0.40, -0.60, 0.69], L = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    return [v[0] / L, v[1] / L, v[2] / L];
+  })();
+
+  // 立体五角星：中心前凸成尖峰，10 个外圈点两两成面，逐面算法线做明暗
+  function drawHeroStar(x, y, s, al, yaw) {
     if (al <= 0.004) return;
     var pulse = al * (0.90 + 0.10 * Math.sin(clock * 2.4));
+    var cy = Math.cos(yaw || 0), sy = Math.sin(yaw || 0);
 
     // 1) 外圈暖光
     ctx.save();
@@ -1967,36 +1991,87 @@
     ctx.beginPath(); ctx.arc(x, y, s * 3.3, 0, TAU); ctx.fill();
     ctx.restore();
 
-    // 2) 星体：正片叠底，保住金色的饱和度，不会被叠加打成纯白
+    // 2) 星体
+    var rim = [], i, ang, rr;
+    for (i = 0; i < 10; i++) {
+      ang = i * Math.PI / 5 - Math.PI / 2;
+      rr = (i % 2) ? s * 0.42 : s;
+      var ox = Math.cos(ang) * rr, oy = Math.sin(ang) * rr;
+      rim.push({ x: ox * cy, y: oy, z: ox * sy });
+    }
+    var apex = { x: 0, y: 0, z: s * 0.32 };
+    var sx2 = [], sy2 = [], k;
+    for (i = 0; i < 10; i++) {
+      k = 1 + rim[i].z / (s * 7);                 // 极轻的透视，让前后有厚度
+      sx2[i] = rim[i].x * k;
+      sy2[i] = rim[i].y * k;
+    }
+    var kA = 1 + apex.z / (s * 7);
+
     ctx.save();
-    ctx.translate(x, y); ctx.rotate(rot);
+    ctx.translate(x, y);
+    ctx.globalAlpha = pulse;
+
+    // 底衬：整颗星的剪影，避免面与面之间露缝
     ctx.beginPath();
-    for (var i = 0; i < 10; i++) {
-      var ang = i * Math.PI / 5 - Math.PI / 2;
-      var rr = i % 2 ? s * 0.42 : s;
-      var ax = Math.cos(ang) * rr, ay = Math.sin(ang) * rr;
-      if (i) ctx.lineTo(ax, ay); else ctx.moveTo(ax, ay);
+    for (i = 0; i < 10; i++) {
+      if (i) ctx.lineTo(sx2[i], sy2[i]); else ctx.moveTo(sx2[i], sy2[i]);
     }
     ctx.closePath();
-    var sg = ctx.createLinearGradient(0, -s, 0, s);
-    sg.addColorStop(0, 'rgba(255,250,214,' + pulse + ')');
-    sg.addColorStop(0.42, 'rgba(255,224,138,' + pulse + ')');
-    sg.addColorStop(0.78, 'rgba(250,190,88,' + pulse + ')');
-    sg.addColorStop(1, 'rgba(232,158,58,' + (pulse * 0.95) + ')');
-    ctx.fillStyle = sg;
+    ctx.fillStyle = 'rgb(150,92,30)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,244,206,' + (0.55 * pulse) + ')';
-    ctx.lineWidth = Math.max(0.7, s * 0.045);
-    ctx.stroke();
+
+    // 逐面明暗
+    var faces = [];
+    for (i = 0; i < 10; i++) {
+      var p0 = rim[i], p1 = rim[(i + 1) % 10];
+      var ax = p0.x - apex.x, ay = p0.y - apex.y, az = p0.z - apex.z;
+      var bx = p1.x - apex.x, by = p1.y - apex.y, bz = p1.z - apex.z;
+      var nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+      var nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      nx /= nl; ny /= nl; nz /= nl;
+      if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      var dif = Math.max(0, nx * HERO_LIGHT[0] + ny * HERO_LIGHT[1] + nz * HERO_LIGHT[2]);
+      faces.push({
+        i: i,
+        z: (apex.z + p0.z + p1.z) / 3,
+        t: 0.45 + 0.55 * dif,
+        sp: Math.pow(dif, 7)
+      });
+    }
+    faces.sort(function (a, b) { return a.z - b.z; });
+
+    for (i = 0; i < faces.length; i++) {
+      var f = faces[i], j = f.i, j2 = (f.i + 1) % 10;
+      var r = 168 + 87 * f.t + 96 * f.sp;
+      var gg = 102 + 130 * f.t + 88 * f.sp;
+      var bb = 34 + 116 * f.t + 72 * f.sp;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(sx2[j], sy2[j]);
+      ctx.lineTo(sx2[j2], sy2[j2]);
+      ctx.closePath();
+      ctx.fillStyle = 'rgb(' + (Math.min(255, r) | 0) + ',' + (Math.min(255, gg) | 0) + ',' + (Math.min(255, bb) | 0) + ')';
+      ctx.fill();
+    }
+
+    // 中心高光（尖峰受光的那一小块）
+    var hx = -s * 0.06, hy = -s * 0.09;
+    var hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, s * 0.34);
+    hg.addColorStop(0, 'rgba(255,255,248,0.92)');
+    hg.addColorStop(0.4, 'rgba(255,244,204,0.34)');
+    hg.addColorStop(1, 'rgba(255,226,152,0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(hx, hy, s * 0.34, 0, TAU); ctx.fill();
     ctx.restore();
 
     // 3) 十字星芒
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.42 * al;
+    ctx.globalAlpha = 0.30 * al;
     ctx.strokeStyle = 'rgba(255,232,178,0.9)';
-    ctx.lineWidth = Math.max(0.9, s * 0.05);
-    var len = s * 2.0;
+    ctx.lineWidth = Math.max(0.9, s * 0.045);
+    var len = s * 1.7;
     ctx.beginPath();
     ctx.moveTo(x - len, y); ctx.lineTo(x + len, y);
     ctx.moveTo(x, y - len * 0.82); ctx.lineTo(x, y + len * 0.82);
