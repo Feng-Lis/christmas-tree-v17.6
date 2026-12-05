@@ -90,12 +90,20 @@
     }
   }
   .hero-to{
-    margin-top:4px;
-    font-family:"STXingkai","华文行楷","KaiTi","楷体","Songti SC",serif;
-    font-size:clamp(23px,2.9vw,36px);letter-spacing:.22em;text-indent:.22em;
-    color:#fff7e4;
-    text-shadow:0 2px 10px rgba(0,0,0,.8),0 0 16px rgba(255,206,126,.6),0 0 46px rgba(255,158,44,.3);
+    margin-top:6px;
+    font-family:"Script MT Bold","Brush Script MT","Palace Script MT","Snell Roundhand","Savoye LET","Segoe Script","STXingkai","华文行楷","KaiTi",cursive;
+    font-size:clamp(28px,3.9vw,48px);line-height:1.2;letter-spacing:.015em;
+    color:#fff0cc;
+    text-shadow:0 2px 10px rgba(0,0,0,.78),0 0 18px rgba(255,206,128,.6),0 0 46px rgba(255,158,44,.3);
     animation:heroIn 1.9s .32s ease-out both;
+  }
+  @supports (-webkit-background-clip:text){
+    .hero-to{
+      background-image:linear-gradient(176deg,#ffffff 4%,#fff4d6 26%,#ffdf9e 52%,#f7c469 76%,#ffe6b4 100%);
+      -webkit-background-clip:text;background-clip:text;
+      -webkit-text-fill-color:transparent;text-shadow:none;
+      filter:drop-shadow(0 2px 7px rgba(0,0,0,.6)) drop-shadow(0 0 14px rgba(255,205,120,.5)) drop-shadow(0 0 40px rgba(255,170,60,.3));
+    }
   }
   .gate-foot{position:absolute;left:0;right:0;bottom:max(24px,env(safe-area-inset-bottom));text-align:center;padding:0 20px;
     transition:opacity .45s ease}
@@ -1857,10 +1865,11 @@
       return;
     }
 
-    // 3) 绕着彩灯的螺旋轨迹往上爬，最后停在树顶
+    // 3) 沿着彩灯螺旋往上飞，最后收在树顶
     if (HERO.st === 3) {
       var p = Math.min(1, dt / HERO_SPIRAL);
-      var pe = p * p * (3 - 2 * p);
+      // 起步柔、中段走、近顶收（三次缓动，比 smoothstep 更有一口气冲上去的感觉）
+      var pe = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       HERO.pathProg = pe;
       var hp = { x: ICX, y: ICY };
       helixAt(pe, hp);
@@ -1876,10 +1885,36 @@
         hx += (top.x - hx) * bl;
         hy += (top.y - hy) * bl;
       }
+      // 让飞行活起来：按轨迹转弯的急缓做侧倾 + 朝弯外轻甩 + 轻微悬浮起伏
+      var live = k0 * (1 - blOut);
+      var roll = 0;
+      if (live > 0.012) {
+        var pa = { x: 0, y: 0 }, pb = { x: 0, y: 0 }, pm = { x: 0, y: 0 };
+        var okA = helixAt(Math.max(0, pe - 0.05), pa);
+        var okB = helixAt(Math.min(1, pe + 0.05), pb);
+        var okM = helixAt(pe, pm);
+        if (okA && okB && okM) {
+          var a1 = Math.atan2(pm.y - pa.y, pm.x - pa.x);
+          var a2 = Math.atan2(pb.y - pm.y, pb.x - pm.x);
+          var dd = a2 - a1;
+          while (dd > Math.PI) dd -= TAU;
+          while (dd < -Math.PI) dd += TAU;
+          var cg = Math.max(-1, Math.min(1, dd / 0.55));
+          var vx2 = pb.x - pa.x, vy2 = pb.y - pa.y;
+          var vl2 = Math.sqrt(vx2 * vx2 + vy2 * vy2) || 1;
+          vx2 /= vl2; vy2 /= vl2;
+          hx += vy2 * cg * 5.0 * K * live;          // 离心外甩
+          hy += -vx2 * cg * 5.0 * K * live;
+          roll = cg * 0.32 * live;                  // 压弯
+        }
+        hy += Math.sin(t * 4.7) * 1.7 * K * live;
+        hx += Math.sin(t * 4.7 + 1.2) * 0.9 * K * live;
+      }
       drawHeroPath(hx, hy, R);
-      // 立体星星：上升时绕着竖轴轻轻转，落位前转正
-      var yaw = Math.sin(pe * 3.4) * 0.62 * (1 - blOut);
-      drawHeroStar(hx, hy, R * (1 - 0.06 * pe), 1, yaw);
+      // 立体星星：两个不同频率的摆动叠在一起，转起来不像机械臂
+      var yaw = (Math.sin(pe * 8.6) * 0.50 + Math.sin(pe * 3.1 + 1.4) * 0.18) * (1 - blOut);
+      var scl = R * (1 + 0.055 * Math.sin(pe * Math.PI)) * (1 - 0.05 * blOut);
+      drawHeroStar(hx, hy, scl, 1, yaw, roll);
       if (dt >= HERO_SPIRAL) {
         HERO.st = 4; HERO.fin = true; HERO.al = 1;
         if (window.__sfx) window.__sfx('top');
@@ -1974,7 +2009,7 @@
   })();
 
   // 立体五角星：中心前凸成尖峰，10 个外圈点两两成面，逐面算法线做明暗
-  function drawHeroStar(x, y, s, al, yaw) {
+  function drawHeroStar(x, y, s, al, yaw, roll) {
     if (al <= 0.004) return;
     var pulse = al * (0.90 + 0.10 * Math.sin(clock * 2.4));
     var cy = Math.cos(yaw || 0), sy = Math.sin(yaw || 0);
@@ -2010,6 +2045,7 @@
 
     ctx.save();
     ctx.translate(x, y);
+    if (roll) ctx.rotate(roll);                   // 压弯：转弯时整颗星顺着侧倾
     ctx.globalAlpha = pulse;
 
     // 底衬：整颗星的剪影，避免面与面之间露缝
@@ -2035,7 +2071,7 @@
       faces.push({
         i: i,
         z: (apex.z + p0.z + p1.z) / 3,
-        t: 0.45 + 0.55 * dif,
+        t: 0.58 + 0.42 * dif,
         sp: Math.pow(dif, 7)
       });
     }
@@ -2063,19 +2099,6 @@
     hg.addColorStop(1, 'rgba(255,226,152,0)');
     ctx.fillStyle = hg;
     ctx.beginPath(); ctx.arc(hx, hy, s * 0.34, 0, TAU); ctx.fill();
-    ctx.restore();
-
-    // 3) 十字星芒
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = 0.30 * al;
-    ctx.strokeStyle = 'rgba(255,232,178,0.9)';
-    ctx.lineWidth = Math.max(0.9, s * 0.045);
-    var len = s * 1.7;
-    ctx.beginPath();
-    ctx.moveTo(x - len, y); ctx.lineTo(x + len, y);
-    ctx.moveTo(x, y - len * 0.82); ctx.lineTo(x, y + len * 0.82);
-    ctx.stroke();
     ctx.restore();
   }
 
