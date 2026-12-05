@@ -3013,9 +3013,9 @@
 <script>
 (function () {
   "use strict";
-  var AC = null, master = null, playing = false, muted = false, bgmWasPlaying = false;
+  var AC = null, master = null, music = null, playing = false, muted = false;
   var BGM_SRC = 'assets/bgm.mp3', BGM_VOL = 0.55, SFX_VOL = 0.50;
-  var bgm = null, fadeTimer = null;
+  var bgmBuf = null, bgmLoadP = null, musSrc = null;
 
   function ensure() {
     if (AC) return AC;
@@ -3025,29 +3025,44 @@
     master = AC.createGain();
     master.gain.value = SFX_VOL;
     master.connect(AC.destination);
+    music = AC.createGain();
+    music.gain.value = 0.0001;
+    music.connect(AC.destination);
     return AC;
   }
 
-  // 背景音乐：普通 <audio>，循环播放；页面一打开就预载，点击时能立刻出声
-  function getBgm() {
-    if (bgm) return bgm;
-    bgm = new Audio();
-    bgm.src = BGM_SRC;
-    bgm.loop = true;
-    bgm.preload = 'auto';
-    bgm.volume = 0;
-    return bgm;
+  // 背景音乐：整段取下来解码成 AudioBuffer，再交给 Web Audio 循环播放。
+  // 这样不走 <audio> 的分段流式请求，循环是无缝的，音量也能走同一条增益链。
+  function loadBgm() {
+    if (bgmBuf || bgmLoadP) return bgmLoadP || Promise.resolve(bgmBuf);
+    bgmLoadP = fetch(BGM_SRC, { cache: 'force-cache' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.arrayBuffer();
+      })
+      .then(function (ab) {
+        var c = ensure();
+        if (!c) throw new Error('no audio context');
+        return new Promise(function (res, rej) {
+          c.decodeAudioData(ab, function (b) { bgmBuf = b; res(b); }, function (e) { rej(e || new Error('decode failed')); });
+        });
+      })
+      .catch(function (e) {
+        if (window.console) console.warn('[bgm]', e && e.message ? e.message : e);
+        bgmLoadP = null;
+        return null;
+      });
+    return bgmLoadP;
   }
 
-  function fadeBgm(to, sec) {
-    var a = getBgm();
-    if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; }
-    var from = a.volume, t0 = Date.now(), dur = Math.max(60, sec * 1000);
-    fadeTimer = setInterval(function () {
-      var k = Math.min(1, (Date.now() - t0) / dur);
-      try { a.volume = Math.max(0, Math.min(1, from + (to - from) * k)); } catch (e) { }
-      if (k >= 1) { clearInterval(fadeTimer); fadeTimer = null; }
-    }, 40);
+  function fadeMusic(to, sec) {
+    if (!AC || !music) return;
+    var t = AC.currentTime, v = Math.max(0.0001, to);
+    try {
+      music.gain.cancelScheduledValues(t);
+      music.gain.setValueAtTime(Math.max(0.0001, music.gain.value), t);
+      music.gain.exponentialRampToValueAtTime(v, t + Math.max(0.06, sec));
+    } catch (e) { music.gain.value = v; }
   }
 
   // 音乐盒音色：正弦 + 高八度泛音，快速起音、指数衰减
@@ -3078,18 +3093,28 @@
 
   function startMusic() {
     if (playing) return;
-    var a = getBgm();
+    var c = ensure();
+    if (!c) return;
+    if (c.state === 'suspended') { try { c.resume(); } catch (e) { } }
     playing = true;
-    try {
-      if (a.currentTime > 0.05) a.currentTime = 0;      // 从头放，保证和开场动作对齐
-      var pr = a.play();
-      if (pr && pr.catch) pr.catch(function () { playing = false; });
-    } catch (e) { playing = false; return; }
-    fadeBgm(muted ? 0 : BGM_VOL, 2.4);                  // 淡入，别一上来就砸耳朵
+    var go = function (buf) {
+      if (!playing || !buf) return;
+      try { if (musSrc) { try { musSrc.stop(0); } catch (e) { } musSrc = null; } } catch (e) { }
+      var s = c.createBufferSource();
+      s.buffer = buf;
+      s.loop = true;
+      s.connect(music);
+      s.start(0);
+      s.__t0 = c.currentTime;
+      musSrc = s;
+      fadeMusic(muted ? 0.0001 : BGM_VOL, 2.4);     // 淡入，别一上来就砸耳朵
+    };
+    if (bgmBuf) go(bgmBuf);
+    else loadBgm().then(function () { go(bgmBuf); });
   }
 
   window.__audioBoot = function () {
-    ensure();                                            // 音效也要 AudioContext，在点击手势里建才不会被挂起
+    ensure();                                            // 音效也要 AudioContext，在点击手势里建/恢复才不会被挂起
     if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) { } }
     startMusic();
     var b = document.getElementById('sndBtn');
@@ -3111,11 +3136,15 @@
 
   var btn = document.getElementById('sndBtn');
   window.__audioState = function () {
-    var a = bgm;
     return {
       state: AC ? AC.state : 'none', t: AC ? Math.round(AC.currentTime * 10) / 10 : 0,
       playing: playing, muted: muted,
-      bgm: a ? { paused: a.paused, t: Math.round(a.currentTime * 10) / 10, vol: Math.round(a.volume * 100) / 100, dur: Math.round((a.duration || 0) * 10) / 10, loop: a.loop } : null
+      bgm: {
+        ready: !!bgmBuf, src: !!musSrc, loop: true,
+        dur: bgmBuf ? Math.round(bgmBuf.duration * 10) / 10 : 0,
+        vol: music ? Math.round(music.gain.value * 100) / 100 : 0,
+        pos: (musSrc && AC) ? Math.round((AC.currentTime - musSrc.__t0 || 0) * 10) / 10 : 0
+      }
     };
   };
   if (btn) {
@@ -3123,23 +3152,18 @@
       if (!playing) { window.__audioBoot(); return; }
       muted = !muted;
       if (AC) master.gain.setTargetAtTime(muted ? 0.0001 : SFX_VOL, AC.currentTime, 0.25);
-      fadeBgm(muted ? 0 : BGM_VOL, 0.35);
+      fadeMusic(muted ? 0.0001 : BGM_VOL, 0.35);
       btn.textContent = muted ? '♪ 音乐关' : '♪ 音乐开';
       btn.classList.toggle('off', muted);
     });
   }
   document.addEventListener('visibilitychange', function () {
-    var a = bgm;
-    if (document.hidden) {
-      if (a && !a.paused) { bgmWasPlaying = true; try { a.pause(); } catch (e) { } }
-      if (AC && playing) { try { AC.suspend(); } catch (e) { } }
-    } else {
-      if (bgmWasPlaying && !muted && a) { bgmWasPlaying = false; try { a.play(); } catch (e) { } }
-      if (AC && playing && !muted) { try { AC.resume(); } catch (e) { } }
-    }
+    if (!AC || !playing) return;
+    if (document.hidden) { try { AC.suspend(); } catch (e) { } }
+    else if (!muted) { try { AC.resume(); } catch (e) { } }
   });
-  // 预载：进页面就开始缓冲，点「点击点亮」时不用等
-  getBgm().load();
+  // 预载：进页面就开始取这段音乐，点「点击点亮」时基本已经解码好了
+  loadBgm();
 })();
 </script>
 
