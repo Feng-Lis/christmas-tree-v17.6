@@ -320,7 +320,7 @@
   var root = document.documentElement;
   var OFF = /[?&]boot=off/.test(location.search || '');   // 调试用：直接进入
 
-  var items = {}, order = [], tick = 0, finished = false, t0 = 0;
+  var items = {}, order = [], tick = 0, finishTimer = 0, finished = false, t0 = 0;
 
   function reg(id, w, label) {
     if (items[id]) return items[id];
@@ -349,7 +349,19 @@
     subEl.textContent = cur
       ? (cur.label + (cur.w > 1000 ? ' · ' + mb(Math.min(cur.got, cur.w)) + ' / ' + mb(cur.w) + ' MB' : ''))
       : '准备完成';
-    if (allDone() && performance.now() - t0 > 480) finish(false);
+    if (allDone()) {
+      // 全都就绪了。走完全部缓存时这里可能只花了几十毫秒，还不到最短展示时间，
+      // 那就补一个定时器再回来收尾 —— 不能指望后面还有事件来触发，否则会永远停在 100%。
+      var wait = 320 - (performance.now() - t0);
+      if (wait > 0) {
+        if (!finishTimer) {
+          finishTimer = setTimeout(function () { finishTimer = 0; render(); }, wait + 30);
+        }
+      } else finish(false);
+    } else if (T > 0 && L >= T && !finishTimer) {
+      // 第二种兜底：字节已经齐了却迟迟没收到"完成"（缓存 / bfcache 之类的意外），1.2s 后也放行
+      finishTimer = setTimeout(function () { finishTimer = 0; if (!finished) finish(false); }, 1200);
+    }
   }
   // 用定时器而不是 requestAnimationFrame：页面在后台标签页里 rAF 不跑，
   // 读条会卡在 100% 不往下走。
