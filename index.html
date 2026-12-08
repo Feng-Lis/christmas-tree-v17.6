@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" class="booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -63,6 +63,64 @@
   .dot{width:6px;height:6px;border-radius:50%;background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;flex:none}
   .dot.on{background:#4ade80;box-shadow:0 0 8px #4ade80}
   .dot.wait{background:#fbbf24;box-shadow:0 0 8px #fbbf24}
+
+  /* ===== 开场加载：手势引擎 + 模型 + 背景音乐都就绪，才进入开场界面 ===== */
+  .boot{
+    position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(72% 62% at 50% 40%,#0d1c38 0%,#08122a 44%,#04070f 78%,#02040a 100%);
+    transition:opacity .75s ease,visibility .75s;
+  }
+  .boot.done{opacity:0;visibility:hidden;pointer-events:none}
+  .boot-box{text-align:center;transform:translateY(-3vh);padding:0 24px}
+  .boot-orb{
+    width:44px;height:44px;margin:0 auto 22px;border-radius:50%;
+    background:conic-gradient(from 0deg,rgba(255,214,140,0) 0deg,rgba(255,214,140,.05) 196deg,#f0b44e 318deg,#fff4d8 360deg);
+    -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.6px),#000 calc(100% - 2px));
+    mask:radial-gradient(farthest-side,transparent calc(100% - 2.6px),#000 calc(100% - 2px));
+    filter:drop-shadow(0 0 9px rgba(255,190,90,.45));
+    animation:bootSpin 1.55s linear infinite;
+  }
+  @keyframes bootSpin{to{transform:rotate(360deg)}}
+  .boot-kicker{
+    font-family:ui-sans-serif,system-ui,sans-serif;font-size:10px;letter-spacing:.42em;text-transform:uppercase;
+    color:rgba(214,228,248,.42);
+  }
+  .boot-ttl{
+    margin-top:12px;font-size:14.5px;letter-spacing:.2em;color:rgba(255,236,202,.9);
+    text-shadow:0 0 18px rgba(255,190,110,.26);
+  }
+  .boot-bar{
+    position:relative;width:min(300px,66vw);height:3px;margin:24px auto 0;border-radius:99px;overflow:hidden;
+    background:rgba(255,214,150,.12);box-shadow:inset 0 0 0 1px rgba(255,214,150,.10);
+  }
+  .boot-bar i{
+    display:block;height:100%;width:0;border-radius:99px;
+    background:linear-gradient(90deg,#9a5f1c,#f1ba53 46%,#ffeec6 80%,#f8cd79);
+    box-shadow:0 0 10px rgba(255,190,90,.6),0 0 22px rgba(255,150,40,.32);
+    transition:width .45s cubic-bezier(.22,.8,.28,1);
+  }
+  .boot-meta{
+    display:flex;justify-content:space-between;align-items:baseline;gap:14px;
+    width:min(300px,66vw);margin:11px auto 0;
+    font-family:ui-sans-serif,system-ui,sans-serif;font-size:11px;letter-spacing:.06em;
+    color:rgba(200,216,240,.56);
+  }
+  .boot-meta span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .boot-meta b{flex:none;font-weight:400;color:rgba(255,222,168,.82);font-variant-numeric:tabular-nums}
+  .boot-skip{
+    display:none;margin:26px auto 0;padding:8px 20px;border-radius:99px;cursor:pointer;
+    font-family:ui-sans-serif,system-ui,sans-serif;font-size:11.5px;letter-spacing:.14em;
+    color:rgba(214,230,248,.62);background:rgba(8,14,26,.5);
+    border:1px solid rgba(255,208,140,.18);
+  }
+  .boot-skip.on{display:block}
+  .boot-skip:hover{color:rgba(240,246,255,.86);border-color:rgba(255,208,140,.36)}
+
+  /* 加载期间开场文字与按钮先别演，等就绪后再入场 */
+  html.booting .intro{opacity:0}
+  html.booting .gate-foot{opacity:0}
+  html.booting .hero-title,html.booting .hero-to,html.booting .intro .primary,
+  html.booting .intro-tip,html.booting .intro-link{animation-play-state:paused!important}
 
   /* 启动遮罩：开场不铺满整屏，让地上的金色光环透出来 */
   .gate{
@@ -207,6 +265,17 @@
 </head>
 <body>
 
+<div class="boot" id="boot">
+  <div class="boot-box">
+    <div class="boot-orb"></div>
+    <div class="boot-kicker">Merry Christmas · 2026</div>
+    <div class="boot-ttl">正在准备今晚的圣诞树</div>
+    <div class="boot-bar"><i id="bootFill"></i></div>
+    <div class="boot-meta"><span id="bootSub">正在加载手势识别引擎</span><b id="bootPct">0%</b></div>
+    <button class="boot-skip" id="bootSkip">先进入画面</button>
+  </div>
+</div>
+
 <canvas id="scene"></canvas>
 
 <div class="stage">
@@ -237,6 +306,122 @@
 </div>
 <div class="toast" id="errText"></div>
 <button class="snd" id="sndBtn">♪ 音乐开</button>
+
+<!-- ============ 开场加载：引擎 / 模型 / 音乐 三项都就绪才放行 ============ -->
+<script>
+(function () {
+  "use strict";
+  var box = document.getElementById('boot');
+  if (!box) return;
+  var fillEl = document.getElementById('bootFill');
+  var pctEl = document.getElementById('bootPct');
+  var subEl = document.getElementById('bootSub');
+  var skipEl = document.getElementById('bootSkip');
+  var root = document.documentElement;
+  var OFF = /[?&]boot=off/.test(location.search || '');   // 调试用：直接进入
+
+  var items = {}, order = [], tick = 0, finished = false, t0 = 0;
+
+  function reg(id, w, label) {
+    if (items[id]) return items[id];
+    items[id] = { w: w || 0, got: 0, done: false, bad: false, label: label || '' };
+    order.push(id);
+    return items[id];
+  }
+  function totalW() { var s = 0; for (var i = 0; i < order.length; i++) s += items[order[i]].w; return s; }
+  function allDone() {
+    for (var i = 0; i < order.length; i++) if (!items[order[i]].done) return false;
+    return true;
+  }
+  function mb(n) { return (n / 1048576).toFixed(1); }
+
+  function render() {
+    if (finished) return;
+    var T = totalW(), L = 0, cur = null;
+    for (var i = 0; i < order.length; i++) {
+      var it = items[order[i]];
+      L += it.w ? Math.min(it.got, it.w) : it.got;
+      if (!it.done && (!cur || it.w > cur.w)) cur = it;
+    }
+    var pc = T > 0 ? Math.max(0, Math.min(100, Math.round(L / T * 100))) : 0;
+    fillEl.style.width = pc + '%';
+    pctEl.textContent = pc + '%';
+    subEl.textContent = cur
+      ? (cur.label + (cur.w > 1000 ? ' · ' + mb(Math.min(cur.got, cur.w)) + ' / ' + mb(cur.w) + ' MB' : ''))
+      : '准备完成';
+    if (allDone() && performance.now() - t0 > 480) finish(false);
+  }
+  // 用定时器而不是 requestAnimationFrame：页面在后台标签页里 rAF 不跑，
+  // 读条会卡在 100% 不往下走。
+  function paint() {
+    if (finished || tick) return;
+    tick = setTimeout(function () { tick = 0; render(); }, 80);
+  }
+
+  function finish(skip) {
+    if (finished) return;
+    finished = true;
+    if (!skip) {
+      fillEl.style.width = '100%';
+      pctEl.textContent = '100%';
+      subEl.textContent = '准备完成';
+    }
+    setTimeout(function () {
+      box.classList.add('done');
+      root.classList.remove('booting');          // 开场文字、按钮开始入场
+      setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 900);
+    }, skip ? 0 : 200);
+  }
+
+  window.__boot = {
+    reg: reg,
+    size: function (id, bytes) {
+      var it = items[id];
+      if (it && bytes > 0 && Math.abs(it.w - bytes) > 4096) { it.w = bytes; paint(); }
+    },
+    add: function (id, n) {
+      var it = items[id];
+      if (!it || it.done || !(n > 0)) return;
+      it.got += n;
+      paint();
+    },
+    done: function (id) {
+      var it = items[id];
+      if (!it || it.done) return;
+      it.done = true;
+      if (it.w) it.got = it.w;
+      paint();
+    },
+    fail: function (id) {
+      var it = items[id] || reg(id, 0, '继续加载中');
+      if (it.done) return;
+      it.done = true;
+      it.bad = true;
+      paint();
+    },
+    get: function (id) { return items[id]; },
+    finished: function () { return finished; }
+  };
+
+  reg('engine', 11475661, '正在加载手势识别引擎');
+  reg('model', 7819105, '正在下载手势识别模型');
+  reg('bgm', 630253, '正在准备背景音乐');
+
+  if (OFF) {
+    for (var i = 0; i < order.length; i++) items[order[i]].done = true;
+    finish(true);
+    return;
+  }
+
+  t0 = performance.now();
+  render();
+
+  setTimeout(function () { if (!finished) skipEl.classList.add('on'); }, 7000);
+  skipEl.addEventListener('click', function () { finish(true); });
+  // 兜底：网络太差也别一直挡着画面
+  setTimeout(function () { if (!finished) finish(true); }, 60000);
+})();
+</script>
 
 <!-- ============ 场景：粒子圣诞树 + 照片卡片 ============ -->
 <script>
@@ -3050,19 +3235,41 @@
   // 这样不走 <audio> 的分段流式请求，循环是无缝的，音量也能走同一条增益链。
   function loadBgm() {
     if (bgmBuf || bgmLoadP) return bgmLoadP || Promise.resolve(bgmBuf);
+    var boot = window.__boot;
     bgmLoadP = fetch(BGM_SRC, { cache: 'force-cache' })
       .then(function (r) {
         if (!r.ok) throw new Error('http ' + r.status);
-        return r.arrayBuffer();
+        var cl = +r.headers.get('content-length') || 0;
+        if (boot && cl) boot.size('bgm', cl);
+        if (!r.body || !r.body.getReader) return r.arrayBuffer();
+        var rd = r.body.getReader(), parts = [], got = 0;
+        function pump() {
+          return rd.read().then(function (x) {
+            if (x.done) {
+              var out = new Uint8Array(got), o = 0;
+              for (var i = 0; i < parts.length; i++) { out.set(parts[i], o); o += parts[i].length; }
+              return out.buffer;
+            }
+            parts.push(x.value); got += x.value.length;
+            if (boot) boot.add('bgm', x.value.length);
+            return pump();
+          });
+        }
+        return pump();
       })
       .then(function (ab) {
         var c = ensure();
         if (!c) throw new Error('no audio context');
         return new Promise(function (res, rej) {
-          c.decodeAudioData(ab, function (b) { bgmBuf = b; res(b); }, function (e) { rej(e || new Error('decode failed')); });
+          c.decodeAudioData(ab, function (b) {
+            bgmBuf = b;
+            if (boot) boot.done('bgm');
+            res(b);
+          }, function (e) { rej(e || new Error('decode failed')); });
         });
       })
       .catch(function (e) {
+        if (boot) boot.fail('bgm');
         if (window.console) console.warn('[bgm]', e && e.message ? e.message : e);
         bgmLoadP = null;
         return null;
@@ -3428,8 +3635,11 @@ async function probeSize(url) {
 function progressReporter(total) {
   let got = 0, nextReport = 0;
   const t0 = performance.now();
+  const boot = window.__boot;
+  if (boot) boot.size('model', total);
   return {
     add: function (n) {
+      if (boot) boot.add('model', n);
       got += n;
       if (got < nextReport) return;
       nextReport = got + 262144;
@@ -3469,47 +3679,88 @@ async function downloadModel(url) {
 }
 
 async function grabModel() {
+  const boot = window.__boot;
   const hit = await readCachedModel();
-  if (hit) { setStatus('手势模型已就绪', 'wait'); return hit; }
+  if (hit) { setStatus('手势模型已就绪', 'wait'); if (boot) boot.done('model'); return hit; }
   let lastErr = null;
   for (const u of MODEL_URLS) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const bytes = await downloadModel(u);
         writeCachedModel(bytes);
+        if (boot) boot.done('model');
         return bytes;
       } catch (e) { lastErr = e; }
     }
   }
+  if (boot) boot.fail('model');
   throw lastErr || new Error('模型下载失败');
+}
+
+// 引擎的 wasm 本体（约 11MB）也读一遍：镜像带 max-age=1y，读完就进 HTTP 缓存，
+// 后面 createFromOptions 直接命中，进度条也能看到引擎这一段。
+async function warmFile(u, id) {
+  const boot = window.__boot;
+  try {
+    const res = await fetch(u, { cache: 'force-cache' });
+    if (!res.ok) return;
+    if (!res.body || !res.body.getReader) {
+      const b = await res.arrayBuffer();
+      if (boot && b) boot.add(id, b.byteLength);
+      return;
+    }
+    const rd = res.body.getReader();
+    for (; ;) {
+      const r = await readWithWatchdog(rd, 20000);
+      if (r.done) break;
+      if (boot) boot.add(id, r.value.length);
+    }
+  } catch (e) { /* 预取失败不影响正片，让引擎自己再去下 */ }
+}
+
+async function warmEngine(vision) {
+  const boot = window.__boot;
+  const urls = [];
+  if (vision && vision.wasmBinaryPath) urls.push(vision.wasmBinaryPath);
+  if (vision && vision.wasmLoaderPath) urls.push(vision.wasmLoaderPath);
+  if (!urls.length) return;
+  for (const u of urls) await warmFile(u, 'engine');
+  if (boot) boot.done('engine');
 }
 
 // 模型在页面加载时就开始下载，和摄像头授权并行
 const modelPromise = (async () => {
-  const mod = await import('./vendor/vision_bundle.mjs');
-  setStatus('正在加载识别引擎…', 'wait');
-  let vision = null;
-  for (const b of WASM_BASES) {
-    try { vision = await mod.FilesetResolver.forVisionTasks(b); break; } catch (e) { vision = null; }
-  }
-  if (!vision) throw new Error('识别引擎加载失败');
-  const buf = await grabModel();
-  setStatus('正在初始化识别…', 'wait');
-  const base = {
-    runningMode: 'VIDEO',
-    numHands: 1,
-    minHandDetectionConfidence: 0.5,
-    minHandPresenceConfidence: 0.5,
-    minTrackingConfidence: 0.5
-  };
+  const boot = window.__boot;
   try {
-    return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
-      baseOptions: { modelAssetBuffer: buf, delegate: 'GPU' }
-    }, base));
+    const mod = await import('./vendor/vision_bundle.mjs');
+    setStatus('正在加载识别引擎…', 'wait');
+    let vision = null;
+    for (const b of WASM_BASES) {
+      try { vision = await mod.FilesetResolver.forVisionTasks(b); break; } catch (e) { vision = null; }
+    }
+    if (!vision) throw new Error('识别引擎加载失败');
+    await warmEngine(vision);
+    const buf = await grabModel();
+    setStatus('正在初始化识别…', 'wait');
+    const base = {
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    };
+    try {
+      return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
+        baseOptions: { modelAssetBuffer: buf, delegate: 'GPU' }
+      }, base));
+    } catch (e) {
+      return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
+        baseOptions: { modelAssetBuffer: buf, delegate: 'CPU' }
+      }, base));
+    }
   } catch (e) {
-    return await mod.HandLandmarker.createFromOptions(vision, Object.assign({
-      baseOptions: { modelAssetBuffer: buf, delegate: 'CPU' }
-    }, base));
+    if (boot) { boot.fail('engine'); boot.fail('model'); }
+    throw e;
   }
 })();
 modelPromise.catch(() => { });
