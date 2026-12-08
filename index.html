@@ -296,7 +296,7 @@
 <div class="gate" id="gate">
   <div class="intro" id="introBox">
     <div class="hero-title" id="heroTitle">Merry Christmas</div>
-    <div class="hero-to">To 王新超</div>
+    <div class="hero-to">To 屈淑可</div>
     <button class="primary" id="btnCam">点击点亮</button>
   </div>
   <div class="gate-foot" id="gateFoot">
@@ -756,10 +756,12 @@
     new URLSearchParams(location.search).forEach(function (v, k) { QS[k] = v; });
   } catch (e) { }
   var PEOPLE = {
-    wxc: { to: '王新超', dir: '' }        // dir 留空 = 沿用最原始的 assets/photo-1..6.jpg
+    qsk: { to: '屈淑可', dir: 'qsk' },     // 屈淑可：assets/s/qsk/p1..p6.jpg
+    wxc: { to: '王新超', dir: 'wxc' }      // 王新超：assets/s/wxc/p1..p6.jpg（老的那一套）
   };
-  var SET = String(QS.s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-  var REC = SET ? PEOPLE[SET] : null;
+  var DEFAULT_SET = 'qsk';                // 不带参数打开时给谁看
+  var SET = String(QS.s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || DEFAULT_SET;
+  var REC = PEOPLE[SET] || null;
   var DIR = REC ? REC.dir : SET;
   var PHOTOS = (function () {
     var out = [], i;
