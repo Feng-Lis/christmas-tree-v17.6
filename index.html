@@ -748,24 +748,33 @@
   }
 
   /* ---------- 照片卡片 ---------- */
-  // 链接参数：?s=<id> 换一套照片（assets/s/<id>/p1..p6.jpg），?to=<名字> 换落款
-  // 不传参数就是原始那套（王新超 + assets/photo-1..6.jpg），老链接行为完全不变
+  // 专属链接：?s=<id> 指定"这一版是给谁做的"，落款和照片目录都在下面这张表里查。
+  // 加一个人 = 建一个 assets/s/<目录>/p1..p6.jpg，再往 PEOPLE 里加一行。
+  // 兼容：?to=<名字> 仍可直接改落款；?s=<表里没有的 id> 则按老规矩当成照片目录名。
   var QS = {};
   try {
     new URLSearchParams(location.search).forEach(function (v, k) { QS[k] = v; });
   } catch (e) { }
+  var PEOPLE = {
+    wxc: { to: '王新超', dir: '' }        // dir 留空 = 沿用最原始的 assets/photo-1..6.jpg
+  };
   var SET = String(QS.s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  var REC = SET ? PEOPLE[SET] : null;
+  var DIR = REC ? REC.dir : SET;
   var PHOTOS = (function () {
     var out = [], i;
-    for (i = 1; i <= 6; i++) out.push(SET ? 'assets/s/' + SET + '/p' + i + '.jpg' : 'assets/photo-' + i + '.jpg');
+    for (i = 1; i <= 6; i++) out.push(DIR ? 'assets/s/' + DIR + '/p' + i + '.jpg' : 'assets/photo-' + i + '.jpg');
     return out;
   })();
 
   (function applyTo() {
     var el = document.querySelector('.hero-to');
     if (!el) return;
-    var nm = String(QS.to || '').replace(/\s+/g, ' ').trim().slice(0, 14);
-    if (nm) el.textContent = 'To ' + nm;
+    var nm = String(QS.to || (REC && REC.to) || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+    if (nm) {
+      el.textContent = 'To ' + nm;
+      document.title = 'Merry Christmas · To ' + nm;
+    }
   })();
   var CARDS = [];
 
