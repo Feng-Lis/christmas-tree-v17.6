@@ -563,10 +563,25 @@
   }
 
   /* ---------- 照片卡片 ---------- */
-  var PHOTOS = [
-    'assets/photo-1.jpg', 'assets/photo-2.jpg', 'assets/photo-3.jpg',
-    'assets/photo-4.jpg', 'assets/photo-5.jpg', 'assets/photo-6.jpg'
-  ];
+  // 链接参数：?s=<id> 换一套照片（assets/s/<id>/p1..p6.jpg），?to=<名字> 换落款
+  // 不传参数就是原始那套（王新超 + assets/photo-1..6.jpg），老链接行为完全不变
+  var QS = {};
+  try {
+    new URLSearchParams(location.search).forEach(function (v, k) { QS[k] = v; });
+  } catch (e) { }
+  var SET = String(QS.s || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+  var PHOTOS = (function () {
+    var out = [], i;
+    for (i = 1; i <= 6; i++) out.push(SET ? 'assets/s/' + SET + '/p' + i + '.jpg' : 'assets/photo-' + i + '.jpg');
+    return out;
+  })();
+
+  (function applyTo() {
+    var el = document.querySelector('.hero-to');
+    if (!el) return;
+    var nm = String(QS.to || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+    if (nm) el.textContent = 'To ' + nm;
+  })();
   var CARDS = [];
 
   (function buildCards() {
